@@ -1,0 +1,39 @@
+{
+  "id": "/",
+  "name": "Bharat I — 3D Indian Open-World",
+  "short_name": "Bharat I",
+  "description": "3D Indian open-world action game featuring vehicles, weapons, physics, police chases, and bustling Indian streets across 6 iconic cities.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0a0c0f",
+  "theme_color": "#e6b347",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "categories": ["games", "action"]
+}

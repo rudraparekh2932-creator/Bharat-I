@@ -1,0 +1,106 @@
+name: Build iOS IPA & Xcode Project
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies & build web game
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+
+      - name: Setup Capacitor iOS project
+        run: |
+          npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/ios
+          if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
+            npx cap init "Bharat I" "com.bharati.game" --web-dir dist
+          fi
+          if [ ! -d ios ]; then
+            npx cap add ios
+          fi
+
+          # 1. Lock landscape orientation in iOS Info.plist
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeRight" ios/App/App/Info.plist || true
+
+          # 2. Disable code signing on CocoaPods pod targets
+          if [ -f ios/App/Podfile ] && ! grep -q "CODE_SIGNING_ALLOWED" ios/App/Podfile; then
+            cat << 'EOF' >> ios/App/Podfile
+
+          post_install do |installer|
+            installer.pods_project.targets.each do |target|
+              target.build_configurations.each do |config|
+                config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
+                config.build_settings['CODE_SIGNING_REQUIRED'] = 'NO'
+              end
+            end
+          end
+          EOF
+          fi
+
+          # 3. Switch project signing from Automatic (requires Development Team) to Manual for CI
+          sed -i '' 's/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual;/g' ios/App/App.xcodeproj/project.pbxproj || true
+          sed -i '' 's/DevelopmentTeam = [^;]*;/DevelopmentTeam = "";/g' ios/App/App.xcodeproj/project.pbxproj || true
+
+          npx cap sync ios
+
+      - name: Build iOS Application & Unsigned IPA
+        run: |
+          cd ios/App
+          # Build without signing requirements
+          xcodebuild clean build \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_STYLE=Manual \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES || \
+          xcodebuild clean build \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+          # Package .app bundle into standard .ipa for sideloading
+          mkdir -p ../../Payload
+          APP_DIR=$(find build -name "*.app" -type d | head -n 1)
+          if [ -n "$APP_DIR" ]; then
+            cp -R "$APP_DIR" ../../Payload/
+          fi
+          cd ../..
+          if [ -d Payload ] && [ "$(ls -A Payload)" ]; then
+            zip -qr Bharat-I-iOS-unsigned.ipa Payload
+          fi
+          zip -qr Bharat-I-iOS-Xcode-Project.zip ios
+
+      - name: Upload iOS Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bharat-I-iOS-Package
+          path: |
+            Bharat-I-iOS-unsigned.ipa
+            Bharat-I-iOS-Xcode-Project.zip

@@ -1,0 +1,6 @@
+{
+  "name": "BOMBAY IV",
+  "description": "A 3D GTA IV-styled Indian open-world action game featuring vehicles, weapons, physics, police chases, and bustling Indian streets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

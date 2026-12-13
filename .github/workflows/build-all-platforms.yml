@@ -1,0 +1,277 @@
+name: Universal Release - All Platforms (Windows, Mac, Linux, Android, iOS)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  # 1. Windows Portable EXE
+  build-windows:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build Web & Package Windows EXE
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm install --legacy-peer-deps
+          npx vite build --base=./
+          npm install -D --legacy-peer-deps electron electron-builder
+          cat << 'EOF' > electron-main.cjs
+          const { app, BrowserWindow } = require('electron');
+          const path = require('path');
+          app.whenReady().then(() => {
+            const win = new BrowserWindow({
+              width: 1280,
+              height: 720,
+              title: 'Bharat I',
+              autoHideMenuBar: true,
+              webPreferences: { contextIsolation: true, nodeIntegration: false }
+            });
+            win.maximize();
+            win.loadFile(path.join(__dirname, 'dist', 'index.html'));
+          });
+          app.on('window-all-closed', () => app.quit());
+          EOF
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.main='electron-main.cjs';fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
+          cat << 'EOF' > electron-builder.json
+          {
+            "appId": "com.bharati.game",
+            "productName": "Bharat I",
+            "directories": { "output": "dist-windows" },
+            "files": ["dist/**/*", "electron-main.cjs"],
+            "win": { "target": "portable" }
+          }
+          EOF
+          npx electron-builder --win --config electron-builder.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bharat-I-Windows-Portable-EXE
+          path: dist-windows/*.exe
+
+  # 2. Linux AppImage & DEB
+  build-linux:
+    name: Build Linux Packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build Web & Package Linux
+        run: |
+          npm install --legacy-peer-deps
+          npx vite build --base=./
+          npm install -D --legacy-peer-deps electron electron-builder
+          cat << 'EOF' > electron-main.cjs
+          const { app, BrowserWindow } = require('electron');
+          const path = require('path');
+          app.whenReady().then(() => {
+            const win = new BrowserWindow({
+              width: 1280,
+              height: 720,
+              title: 'Bharat I',
+              autoHideMenuBar: true,
+              webPreferences: { contextIsolation: true, nodeIntegration: false }
+            });
+            win.maximize();
+            win.loadFile(path.join(__dirname, 'dist', 'index.html'));
+          });
+          app.on('window-all-closed', () => app.quit());
+          EOF
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.main='electron-main.cjs';fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
+          cat << 'EOF' > electron-builder.json
+          {
+            "appId": "com.bharati.game",
+            "productName": "Bharat I",
+            "directories": { "output": "dist-linux" },
+            "files": ["dist/**/*", "electron-main.cjs"],
+            "linux": { "target": ["AppImage", "deb"], "category": "Game" }
+          }
+          EOF
+          npx electron-builder --linux --config electron-builder.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bharat-I-Linux-Packages
+          path: |
+            dist-linux/*.AppImage
+            dist-linux/*.deb
+
+  # 3. macOS DMG & ZIP
+  build-macos:
+    name: Build macOS DMG
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build Web & Package macOS DMG
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm install --legacy-peer-deps
+          npx vite build --base=./
+          npm install -D --legacy-peer-deps electron electron-builder
+          cat << 'EOF' > electron-main.cjs
+          const { app, BrowserWindow } = require('electron');
+          const path = require('path');
+          app.whenReady().then(() => {
+            const win = new BrowserWindow({
+              width: 1280,
+              height: 720,
+              title: 'Bharat I',
+              autoHideMenuBar: true,
+              webPreferences: { contextIsolation: true, nodeIntegration: false }
+            });
+            win.maximize();
+            win.loadFile(path.join(__dirname, 'dist', 'index.html'));
+          });
+          app.on('window-all-closed', () => app.quit());
+          EOF
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.main='electron-main.cjs';fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
+          cat << 'EOF' > electron-builder.json
+          {
+            "appId": "com.bharati.game",
+            "productName": "Bharat I",
+            "directories": { "output": "dist-mac" },
+            "files": ["dist/**/*", "electron-main.cjs"],
+            "mac": {
+              "target": ["zip", "dmg"],
+              "category": "public.app-category.games"
+            }
+          }
+          EOF
+          npx electron-builder --mac --config electron-builder.json -c.mac.identity=null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bharat-I-MacOS-Package
+          path: |
+            dist-mac/*.dmg
+            dist-mac/*.zip
+
+  # 4. Android APK
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Build Web Game & Assemble Android APK
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+          npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
+          if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
+            npx cap init "Bharat I" "com.bharati.game" --web-dir dist
+          fi
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          node -e "const fs=require('fs');const p='android/app/src/main/AndroidManifest.xml';let x=fs.readFileSync(p,'utf8');if(!x.includes('android:screenOrientation')){x=x.replace('<activity','<activity android:screenOrientation=\"landscape\" android:hardwareAccelerated=\"true\"');fs.writeFileSync(p,x);}"
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bharat-I-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  # 5. iOS IPA & Xcode Project
+  build-ios:
+    name: Build iOS Package
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build Web Game & Build iOS Package
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+          npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/ios
+          if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
+            npx cap init "Bharat I" "com.bharati.game" --web-dir dist
+          fi
+          if [ ! -d ios ]; then
+            npx cap add ios
+          fi
+
+          # 1. Lock landscape orientation in iOS Info.plist
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeRight" ios/App/App/Info.plist || true
+
+          # 2. Disable code signing on CocoaPods pod targets
+          if [ -f ios/App/Podfile ] && ! grep -q "CODE_SIGNING_ALLOWED" ios/App/Podfile; then
+            cat << 'EOF' >> ios/App/Podfile
+
+          post_install do |installer|
+            installer.pods_project.targets.each do |target|
+              target.build_configurations.each do |config|
+                config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
+                config.build_settings['CODE_SIGNING_REQUIRED'] = 'NO'
+              end
+            end
+          end
+          EOF
+          fi
+
+          # 3. Switch project signing from Automatic (requires Development Team) to Manual for CI
+          sed -i '' 's/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual;/g' ios/App/App.xcodeproj/project.pbxproj || true
+          sed -i '' 's/DevelopmentTeam = [^;]*;/DevelopmentTeam = "";/g' ios/App/App.xcodeproj/project.pbxproj || true
+
+          npx cap sync ios
+          cd ios/App
+          xcodebuild clean build \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_STYLE=Manual \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES || \
+          xcodebuild clean build \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+          mkdir -p ../../Payload
+          APP_DIR=$(find build -name "*.app" -type d | head -n 1)
+          if [ -n "$APP_DIR" ]; then
+            cp -R "$APP_DIR" ../../Payload/
+          fi
+          cd ../..
+          if [ -d Payload ] && [ "$(ls -A Payload)" ]; then
+            zip -qr Bharat-I-iOS-unsigned.ipa Payload
+          fi
+          zip -qr Bharat-I-iOS-Xcode-Project.zip ios
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bharat-I-iOS-Package
+          path: |
+            Bharat-I-iOS-unsigned.ipa
+            Bharat-I-iOS-Xcode-Project.zip

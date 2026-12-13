@@ -1,0 +1,65 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies & build web game
+        shell: bash
+        run: |
+          npm install --legacy-peer-deps
+          npx vite build --base=./
+
+      - name: Setup Electron & build portable EXE
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm install -D --legacy-peer-deps electron electron-builder
+          cat << 'EOF' > electron-main.cjs
+          const { app, BrowserWindow } = require('electron');
+          const path = require('path');
+          app.whenReady().then(() => {
+            const win = new BrowserWindow({
+              width: 1280,
+              height: 720,
+              title: 'Bharat I',
+              autoHideMenuBar: true,
+              webPreferences: { contextIsolation: true, nodeIntegration: false }
+            });
+            win.maximize();
+            win.loadFile(path.join(__dirname, 'dist', 'index.html'));
+          });
+          app.on('window-all-closed', () => app.quit());
+          EOF
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.main='electron-main.cjs';fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
+          cat << 'EOF' > electron-builder.json
+          {
+            "appId": "com.bharati.game",
+            "productName": "Bharat I",
+            "directories": { "output": "dist-exe" },
+            "files": ["dist/**/*", "electron-main.cjs"],
+            "win": { "target": "portable" }
+          }
+          EOF
+          npx electron-builder --win --config electron-builder.json
+
+      - name: Upload Windows EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bharat-I-Windows-EXE
+          path: dist-exe/*.exe
