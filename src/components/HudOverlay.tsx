@@ -7,21 +7,20 @@ import {
   Smartphone,
   Heart,
   Shield,
-  MapPin,
+  Film,
   Map as MapIcon,
   MousePointer,
+  Zap,
+  Home,
+  ShoppingBag,
+  Coins,
+  Crown,
+  Gauge,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
-import { CityId, HudSnapshot, WEAPON_SPECS, WeaponId } from '../types/game';
+import { HudSnapshot, WEAPON_SPECS, WeaponId } from '../types/game';
 import { Minimap } from './Minimap';
-
-const CITY_CODES: Record<CityId, string> = {
-  mumbai: 'BOM',
-  ahmedabad: 'AMD',
-  kochi: 'COK',
-  delhi: 'DEL',
-  chennai: 'MAA',
-  thiruvananthapuram: 'TRV',
-};
 
 interface HudOverlayProps {
   hud: HudSnapshot;
@@ -30,15 +29,25 @@ interface HudOverlayProps {
   onToggleMute: () => void;
   onToggleRadio: () => void;
   onCycleLighting: () => void;
-  onCycleCity: () => void;
+  onOpenStoryMenu: () => void;
+  onExitStoryMode: () => void;
   onToggleTouchMode: () => void;
   onOpenMap: () => void;
+  onOpenStore: () => void;
   onTogglePointerLock: () => void;
   onInteract: () => void;
   onPause: () => void;
+  onMainMenu: () => void;
 }
 
 const WEAPON_ORDER: WeaponId[] = ['lathi', 'pistol', 'ak47', 'rpg'];
+
+function formatTimer(seconds: number): string {
+  const clamped = Math.max(0, Math.ceil(seconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
 
 export function HudOverlay({
   hud,
@@ -47,20 +56,38 @@ export function HudOverlay({
   onToggleMute,
   onToggleRadio,
   onCycleLighting,
-  onCycleCity,
+  onOpenStoryMenu,
+  onExitStoryMode,
   onToggleTouchMode,
   onOpenMap,
+  onOpenStore,
   onTogglePointerLock,
   onInteract,
   onPause,
+  onMainMenu,
 }: HudOverlayProps) {
+  // CutsceneOverlay owns the entire screen while a 3D cutscene is playing
+  if (hud.story.cutscene) {
+    return null;
+  }
+
   const spec = WEAPON_SPECS[hud.activeWeapon];
   const inv = hud.inventory[hud.activeWeapon];
   const spreadPx = Math.max(4, Math.min(26, 7 + hud.crosshairSpread));
   const hpPct = Math.max(0, Math.min(100, (hud.health / Math.max(1, hud.maxHealth)) * 100));
   const armorPct = Math.max(0, Math.min(100, (hud.armor / Math.max(1, hud.maxArmor)) * 100));
+  const staminaPct = Math.max(0, Math.min(100, (hud.stamina / Math.max(1, hud.maxStamina)) * 100));
+  const staminaColor = hud.staminaExhausted ? '#d97706' : hud.isSprinting ? '#facc15' : '#e6b347';
   const hpColor = hpPct > 55 ? '#4ea854' : hpPct > 25 ? '#eab308' : '#ef4444';
   const lowHp = hpPct <= 25;
+  const story = hud.story;
+  const showCrosshair =
+    !hud.inVehicle &&
+    !hud.activeShop &&
+    !hud.mapOpen &&
+    !hud.storeOpen &&
+    !story.missionResult &&
+    (hud.pointerLocked || isTouchMode || hud.isAiming);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
@@ -131,6 +158,27 @@ export function HudOverlay({
 
         <button
           type="button"
+          onClick={onMainMenu}
+          className="flex min-h-[34px] sm:min-h-[38px] items-center gap-1.5 rounded bg-[#101215]/90 px-2 sm:px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-semibold tracking-wider text-[#e9e3d5] border border-[#e6b347]/35 hover:border-[#e6b347] hover:bg-[#1b1f25] cursor-pointer"
+          title="Return to Main Menu"
+        >
+          <Home className="h-3.5 w-3.5 text-[#eab308]" />
+          <span className="hidden sm:inline">MAIN MENU</span>
+          <span className="sm:hidden">MENU</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenStoryMenu}
+          className="flex min-h-[34px] sm:min-h-[38px] items-center gap-1.5 rounded bg-[#101215]/90 px-2 sm:px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-semibold tracking-wider text-[#f4c554] border border-[#e6b347]/40 hover:border-[#e6b347] hover:bg-[#1b1f25] uppercase cursor-pointer"
+          title="Open Mumbai: Maximum City Story Chapters"
+        >
+          <Film className="h-3.5 w-3.5 shrink-0 text-[#eab308]" />
+          <span>STORY</span>
+        </button>
+
+        <button
+          type="button"
           onClick={onToggleMute}
           className="flex min-h-[34px] min-w-[34px] sm:min-h-[38px] sm:min-w-[38px] items-center justify-center rounded bg-[#101215]/90 p-1 sm:p-1.5 text-[#e9e3d5] border border-white/15 hover:bg-[#1b1f25] cursor-pointer"
           title={hud.muted ? 'Unmute Audio' : 'Mute Audio'}
@@ -150,7 +198,7 @@ export function HudOverlay({
               ? 'bg-[#2a2212]/95 text-[#f4c554] border-[#eab308]/50'
               : 'bg-[#101215]/90 text-[#9ba3af] border-white/15 hover:text-[#e9e3d5]'
           }`}
-          title="Toggle Desi Beats Radio (M)"
+          title="Toggle Mumbai FM 98.3 Radio (M)"
         >
           <Radio className="h-3.5 w-3.5" />
           <span className="hidden md:inline">{hud.radioOn ? 'FM 98.3 ON' : 'RADIO [M]'}</span>
@@ -169,28 +217,31 @@ export function HudOverlay({
 
         <button
           type="button"
-          onClick={onCycleCity}
-          className="flex min-h-[34px] sm:min-h-[38px] items-center gap-1 rounded bg-[#101215]/90 px-1.5 sm:px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-semibold tracking-wider text-[#e9e3d5] border border-white/15 hover:bg-[#1b1f25] uppercase cursor-pointer"
-          title="Switch City (Mumbai / Ahmedabad / Kochi / New Delhi / Chennai / Thiruvananthapuram)"
-        >
-          <MapPin className="h-3.5 w-3.5 shrink-0 text-[#eab308]" />
-          <span className="hidden sm:inline max-w-[125px] truncate lg:max-w-none">{hud.cityName}</span>
-          <span className="sm:hidden">{CITY_CODES[hud.cityId]}</span>
-        </button>
-
-        <button
-          type="button"
           onClick={onOpenMap}
           className={`flex min-h-[34px] sm:min-h-[38px] items-center gap-1 rounded px-1.5 sm:px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-semibold tracking-wider border cursor-pointer ${
             hud.mapOpen
               ? 'bg-[#2a2212]/95 text-[#f4c554] border-[#eab308]/50'
               : 'bg-[#101215]/90 text-[#e9e3d5] border-white/15 hover:bg-[#1b1f25]'
           }`}
-          title="Open City & Airport Map (G or Tab)"
+          title="Open Mumbai City & Harbour Map (G or Tab)"
         >
           <MapIcon className="h-3.5 w-3.5 text-[#eab308]" />
           <span className="hidden sm:inline">MAP [G]</span>
           <span className="sm:hidden">MAP</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenStore}
+          className={`flex min-h-[34px] sm:min-h-[38px] items-center gap-1.5 rounded px-2 sm:px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold tracking-wider border cursor-pointer ${
+            hud.storeOpen
+              ? 'bg-[#e6b347] text-[#111317] border-[#f4d27a]'
+              : 'bg-[#1a1811]/95 text-[#f4c554] border-[#e6b347]/45 hover:border-[#e6b347] hover:bg-[#2a2315]'
+          }`}
+          title="Open Bharat Store (Cash Packs, VIP Pass, Air-Drops)"
+        >
+          <ShoppingBag className="h-3.5 w-3.5" />
+          <span>STORE</span>
         </button>
 
         {!isTouchMode && (
@@ -224,7 +275,96 @@ export function HudOverlay({
         </button>
       </div>
 
-      {/* Top-Right GTA IV Status Cluster: Wanted Stars, Cash, Weapon & Ammo */}
+      {/* Active Mumbai Story Mission Objective Tracker */}
+      {story.storyModeActive && !story.missionResult && (
+        <div
+          className={`pointer-events-auto fixed left-1/2 -translate-x-1/2 w-[min(92vw,420px)] rounded border border-[#e6b347]/45 bg-[#101318]/92 px-3.5 py-2.5 shadow-xl ${
+            isTouchMode ? 'top-[96px]' : 'top-14 sm:top-16'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[9px] sm:text-[10px] font-bold tracking-[0.2em] text-[#e6b347] uppercase">
+                {story.missionActLabel} · Stage {story.stageIndex}/{story.stageTotal}
+              </div>
+              <div className="truncate text-xs sm:text-sm font-black text-[#f4f0e6] uppercase">
+                {story.missionTitle}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              {story.timerSec !== null && (
+                <span
+                  className={`tabular-nums rounded border px-2 py-0.5 text-xs font-black ${
+                    story.timerSec <= 20
+                      ? 'border-red-500/60 bg-red-950/60 text-red-200'
+                      : 'border-white/15 bg-[#171c24] text-[#f4f0e6]'
+                  }`}
+                >
+                  {formatTimer(story.timerSec)}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={onExitStoryMode}
+                title="Exit Story Mission to Free Roam"
+                className="flex h-6 w-6 items-center justify-center rounded border border-white/15 bg-[#171b22] text-[#9ea6b2] hover:text-white cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <p className="mt-1 text-[11px] sm:text-xs font-medium leading-snug text-[#dfd8ca]">
+            {story.objectiveText}
+          </p>
+
+          {story.speedLimitKmh !== null && (
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-[10px] font-bold uppercase">
+              <span
+                className={`flex items-center gap-1 tabular-nums ${
+                  hud.speedKmh > story.speedLimitKmh ? 'text-red-400' : 'text-[#84c47c]'
+                }`}
+              >
+                <Gauge className="h-3 w-3" />
+                Max {story.speedLimitKmh} km/h
+              </span>
+              {story.suspicionPct !== null && (
+                <div className="flex flex-1 items-center gap-1.5">
+                  <span className="flex items-center gap-1 text-[#fbbf24]">
+                    <AlertTriangle className="h-3 w-3" />
+                    Cover
+                  </span>
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
+                    <div
+                      className="h-full transition-all duration-100"
+                      style={{
+                        width: `${Math.min(100, Math.max(0, story.suspicionPct))}%`,
+                        backgroundColor: story.suspicionPct > 70 ? '#ef4444' : '#f59e0b',
+                      }}
+                    />
+                  </div>
+                  <span className="tabular-nums text-[#f4f0e6]">{story.suspicionPct}%</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {story.progressPct !== null && (
+            <div className="mt-2 flex items-center gap-2 text-[10px] font-bold uppercase">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
+                <div
+                  className="h-full bg-[#e6b347] transition-all duration-150"
+                  style={{ width: `${Math.min(100, Math.max(0, story.progressPct))}%` }}
+                />
+              </div>
+              <span className="tabular-nums text-[#e6b347]">{story.progressPct}%</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Top-Right Status Cluster: Wanted Stars, Cash, Weapon & Ammo */}
       <div className="fixed top-3 right-3 sm:top-4 sm:right-5 flex flex-col items-end gap-1 sm:gap-1.5 text-right">
         {/* Wanted Stars + Evasion Cooldown Bar */}
         <div className="flex flex-col items-end gap-1">
@@ -273,9 +413,29 @@ export function HudOverlay({
           BANK ₹{hud.bankBalance.toLocaleString('en-IN')}
           {hud.bankLoan > 0 ? ` · LOAN ₹${hud.bankLoan.toLocaleString('en-IN')}` : ''}
         </div>
+        <button
+          type="button"
+          onClick={onOpenStore}
+          className="pointer-events-auto flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold tracking-wider text-[#f4c554] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] hover:text-[#fde68a] cursor-pointer"
+          title="Open Bharat Store"
+        >
+          {hud.vipUnlocked && (
+            <span className="flex items-center gap-0.5 text-[#e6b347]">
+              <Crown className="h-3 w-3" />
+              VIP ·
+            </span>
+          )}
+          <Coins className="h-3 w-3 text-[#e6b347]" />
+          <span className="tabular-nums">{hud.bharatCoins.toLocaleString('en-IN')} COINS</span>
+        </button>
         {hud.bankNotice && (
           <div className="max-w-[240px] sm:max-w-[300px] rounded border border-yellow-400/45 bg-[#101215]/92 px-2.5 py-1 text-[10px] sm:text-[11px] font-bold tracking-wide text-yellow-200 shadow-lg">
             {hud.bankNotice}
+          </div>
+        )}
+        {hud.storeNotice && !hud.storeOpen && (
+          <div className="max-w-[240px] sm:max-w-[320px] rounded border border-[#84c47c]/45 bg-[#111c14]/95 px-2.5 py-1 text-[10px] sm:text-[11px] font-bold tracking-wide text-[#b7f2b1] shadow-lg">
+            {hud.storeNotice}
           </div>
         )}
 
@@ -295,7 +455,6 @@ export function HudOverlay({
               )}
             </div>
 
-            {/* Interactive 1-4 Weapon Strip (Works seamlessly with click, tap, wheel, and 1-4 keys) */}
             <div className="pointer-events-auto flex items-center gap-1">
               {WEAPON_ORDER.map((wId, idx) => {
                 const selected = wId === hud.activeWeapon;
@@ -324,8 +483,8 @@ export function HudOverlay({
         </div>
       </div>
 
-      {/* Center Dynamic Crosshair (On Foot when Locked, Touch, or Aiming; Free Cursor aims via OS cursor) */}
-      {!hud.inVehicle && !hud.activeShop && !hud.mapOpen && (hud.pointerLocked || isTouchMode || hud.isAiming) && (
+      {/* Center Dynamic Crosshair */}
+      {showCrosshair && (
         <div className="fixed inset-0 flex items-center justify-center">
           <div className="relative h-10 w-10">
             <div className="absolute left-1/2 top-1/2 h-[2px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white" />
@@ -357,7 +516,7 @@ export function HudOverlay({
         </div>
       )}
 
-      {/* Circular Radar + Health & Armor Bars: Top-Left under controls on Touch Mode, Bottom-Left on Desktop PC/Mac */}
+      {/* Circular Radar + Health & Armor Bars */}
       <div
         className={`fixed flex ${
           isTouchMode
@@ -400,6 +559,24 @@ export function HudOverlay({
                 style={{ width: `${armorPct}%` }}
               />
             </div>
+
+            {!hud.inVehicle && (
+              <>
+                <div className="mt-1.5 mb-1 flex items-center justify-between text-[10px] font-bold tracking-wider uppercase">
+                  <span className="flex items-center gap-1 text-[#e6b347]">
+                    <Zap className="h-3 w-3" style={{ color: staminaColor }} />
+                    {hud.staminaExhausted ? 'TIRED' : hud.isSprinting ? 'SPRINT' : 'STAMINA'}
+                  </span>
+                  <span className="tabular-nums text-[#fde68a]">{hud.stamina}%</span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-sm bg-white/12">
+                  <div
+                    className="h-full transition-all duration-100"
+                    style={{ width: `${staminaPct}%`, backgroundColor: staminaColor }}
+                  />
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -438,12 +615,30 @@ export function HudOverlay({
                 style={{ width: `${armorPct}%` }}
               />
             </div>
+
+            {!hud.inVehicle && (
+              <>
+                <div className="mt-1 mb-0.5 flex items-center justify-between text-[9px] sm:text-[10px] font-bold tracking-wider uppercase">
+                  <span className="flex items-center gap-1 text-[#e6b347]">
+                    <Zap className="h-2.5 w-2.5" style={{ color: staminaColor }} />
+                    STM
+                  </span>
+                  <span className="tabular-nums text-[#fde68a]">{hud.stamina}%</span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-sm bg-white/12">
+                  <div
+                    className="h-full transition-all duration-100"
+                    style={{ width: `${staminaPct}%`, backgroundColor: staminaColor }}
+                  />
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>
 
-      {/* Bottom-Center Contextual Interaction Prompt (Clickable on Desktop & Hidden in Touch Mode where Thumb Button appears) */}
-      {hud.interactPrompt && !isTouchMode && (
+      {/* Bottom-Center Contextual Interaction Prompt */}
+      {hud.interactPrompt && !isTouchMode && !story.missionResult && (
         <button
           type="button"
           onClick={onInteract}
@@ -453,7 +648,7 @@ export function HudOverlay({
         </button>
       )}
 
-      {/* Vehicle Telemetry: Top-Right under Cash on Touch Mode (freeing Bottom-Right for pedals), Bottom-Right on PC/Mac */}
+      {/* Vehicle Telemetry */}
       {hud.inVehicle && (
         <div
           className={`fixed flex flex-col items-end gap-1 rounded bg-[#101215]/90 px-3 py-2 sm:px-3.5 sm:py-2.5 border border-white/15 ${

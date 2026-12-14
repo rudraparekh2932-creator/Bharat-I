@@ -314,6 +314,20 @@ export function Minimap({ hud, compact = false }: MinimapProps) {
       ctx.stroke();
     }
 
+    // 4B. Syndicate Enemy Hostiles (Crimson Tactical Dots)
+    for (const blip of hud.blips) {
+      if (blip.type !== 'enemy') continue;
+      const bx = toLocalX(blip.x);
+      const bz = toLocalY(blip.z);
+      ctx.fillStyle = '#dc2626';
+      ctx.strokeStyle = '#fef2f2';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(bx, bz, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
     // 5. Shops (Gun = G Amber, Car = C Sky, Paan = P Emerald, Bank = ₹ Gold) - drawn upright relative to radar
     for (const blip of hud.blips) {
       if (blip.type !== 'shop') continue;
@@ -392,6 +406,27 @@ export function Minimap({ hud, compact = false }: MinimapProps) {
       ctx.restore();
     }
 
+    // 5D. Story Objective Target (Amber Ring + Core)
+    for (const blip of hud.blips) {
+      if (blip.type !== 'story') continue;
+      const bx = toLocalX(blip.x);
+      const bz = toLocalY(blip.z);
+      ctx.save();
+      ctx.translate(bx, bz);
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = '#0d0f12';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(-3.8, -3.8, 7.6, 7.6);
+      ctx.strokeRect(-3.8, -3.8, 7.6, 7.6);
+      ctx.restore();
+    }
+
     ctx.restore(); // end world transform
 
     // Radar Range Ring & Crosshair Ticks
@@ -420,15 +455,17 @@ export function Minimap({ hud, compact = false }: MinimapProps) {
 
     ctx.restore(); // end circular clip
 
-    // Perimeter Threat, Shop, Airport & Waypoint Indicators (outside radar radius)
+    // Perimeter Threat, Shop, Airport, Story & Waypoint Indicators (outside radar radius)
     const cosY = Math.cos(hud.playerYaw);
     const sinY = Math.sin(hud.playerYaw);
     for (const blip of hud.blips) {
       if (
         blip.type !== 'police' &&
+        blip.type !== 'enemy' &&
         blip.type !== 'shop' &&
         blip.type !== 'airport' &&
-        blip.type !== 'waypoint'
+        blip.type !== 'waypoint' &&
+        blip.type !== 'story'
       ) {
         continue;
       }
@@ -446,6 +483,26 @@ export function Minimap({ hud, compact = false }: MinimapProps) {
           ctx.beginPath();
           ctx.arc(ex, ey, 3.2, 0, Math.PI * 2);
           ctx.fill();
+        } else if (blip.type === 'enemy') {
+          ctx.fillStyle = '#dc2626';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.arc(ex, ey, 3.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (blip.type === 'story') {
+          ctx.save();
+          ctx.translate(ex, ey);
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, 5.4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(-3, -3, 6, 6);
+          ctx.restore();
         } else if (blip.type === 'waypoint') {
           ctx.save();
           ctx.translate(ex, ey);

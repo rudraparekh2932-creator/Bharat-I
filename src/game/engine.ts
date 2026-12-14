@@ -15,6 +15,9 @@ import {
   MinimapBlip,
   NpcSpeechBubble,
   ShopKind,
+  STORE_PACKS,
+  StorePackId,
+  StoreReceipt,
   VEHICLE_CONFIGS,
   VehicleConfig,
   VehicleKind,
@@ -27,11 +30,20 @@ import { ProceduralAudio } from './audio';
 import {
   buildCharacterModel,
   buildVehicleModel,
+  CharacterPreset,
   CharacterVisuals,
   disposeModelPool,
   VehicleVisuals,
 } from './models';
 import { buildIndianCity, CityBuildResult, DestructiblePropSpec } from './city';
+import {
+  STORY_MISSIONS,
+  StoryCharacterId,
+  StoryCutsceneSpec,
+  StoryHudState,
+  StoryMissionId,
+  StoryMissionSpec,
+} from '../types/story';
 
 // Custom GTA 6 India Golden-Olive Atmospheric Haze + Filmic Grade + Speed Chromatic Vignette Shader
 const GTAIVGradeShader = {
@@ -236,11 +248,14 @@ interface VehicleEntity {
   aiStuckTimer: number;
   aiReverseTimer: number;
   lastHitByPlayer: boolean;
+  isStoryTarget?: boolean;
 }
 
 interface NpcEntity {
   id: number;
   role: 'pedestrian' | 'police';
+  preset?: CharacterPreset;
+  isStoryHostile?: boolean;
   displayName: string;
   isBeachGoer: boolean;
   voicePitch: number;
@@ -407,6 +422,92 @@ function loadSavedGraphicsQuality(): GraphicsQuality {
     // ignore storage errors
   }
   return 'auto';
+}
+
+interface PersistedStoreState {
+  bharatCoins: number;
+  vipUnlocked: boolean;
+  ownedStorePacks: StorePackId[];
+  storeReceipts: StoreReceipt[];
+  redeemedSessionIds: string[];
+}
+
+function loadSavedStoreState(): PersistedStoreState {
+  const fallback: PersistedStoreState = {
+    bharatCoins: 100,
+    vipUnlocked: false,
+    ownedStorePacks: [],
+    storeReceipts: [],
+    redeemedSessionIds: [],
+  };
+  try {
+    const raw = localStorage.getItem('bharat_store_state_v1');
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<PersistedStoreState>;
+    const validIds = new Set(STORE_PACKS.map((p) => p.id));
+    return {
+      bharatCoins:
+        typeof parsed.bharatCoins === 'number' && Number.isFinite(parsed.bharatCoins) && parsed.bharatCoins >= 0
+          ? Math.floor(parsed.bharatCoins)
+          : 100,
+      vipUnlocked: Boolean(parsed.vipUnlocked),
+      ownedStorePacks: Array.isArray(parsed.ownedStorePacks)
+        ? parsed.ownedStorePacks.filter((id): id is StorePackId => typeof id === 'string' && validIds.has(id as StorePackId))
+        : [],
+      storeReceipts: Array.isArray(parsed.storeReceipts)
+        ? parsed.storeReceipts.slice(0, 12).filter(
+            (r): r is StoreReceipt =>
+              Boolean(r && typeof r.orderId === 'string' && typeof r.title === 'string'),
+          )
+        : [],
+      redeemedSessionIds: Array.isArray(parsed.redeemedSessionIds)
+        ? parsed.redeemedSessionIds.filter((s): s is string => typeof s === 'string').slice(-32)
+        : [],
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function saveStoreState(state: PersistedStoreState): void {
+  try {
+    localStorage.setItem('bharat_store_state_v1', JSON.stringify(state));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+interface PersistedStoryProgress {
+  completedMissionIds: StoryMissionId[];
+  campaignCompleted: boolean;
+}
+
+function loadSavedStoryProgress(): PersistedStoryProgress {
+  const fallback: PersistedStoryProgress = { completedMissionIds: [], campaignCompleted: false };
+  try {
+    const raw = localStorage.getItem('bharat_story_progress_v1');
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<PersistedStoryProgress>;
+    const validIds = new Set(STORY_MISSIONS.map((m) => m.id));
+    return {
+      completedMissionIds: Array.isArray(parsed.completedMissionIds)
+        ? parsed.completedMissionIds.filter(
+            (id): id is StoryMissionId => typeof id === 'string' && validIds.has(id as StoryMissionId),
+          )
+        : [],
+      campaignCompleted: Boolean(parsed.campaignCompleted),
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function saveStoryProgress(state: PersistedStoryProgress): void {
+  try {
+    localStorage.setItem('bharat_story_progress_v1', JSON.stringify(state));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 interface CityAtmospherePalette {
@@ -807,6 +908,10 @@ export class BombayGameEngine {
   private maxHealth = 100;
   private armor = 50;
   private maxArmor = 100;
+  private stamina = 100;
+  private maxStamina = 100;
+  private isSprinting = false;
+  private staminaExhausted = false;
   private money = 2500;
   private bankBalance = 5000;
   private bankLoan = 0;
@@ -825,7 +930,68 @@ export class BombayGameEngine {
   private nearbyShop: ShopKind | null = null;
   private activeShop: ShopKind | null = null;
   private mapOpen = false;
+  private storeOpen = false;
+  private bharatCoins = 100;
+  private vipUnlocked = false;
+  private ownedStorePacks: StorePackId[] = [];
+  private storeNotice: string | null = null;
+  private storeNoticeTimer = 0;
+  private storeReceipts: StoreReceipt[] = [];
+  private lastStoreReceipt: StoreReceipt | null = null;
+  private redeemedSessionIds: string[] = [];
   private waypoint: { x: number; z: number; label: string } | null = null;
+
+  // Story Mode State ("Mumbai: Maximum City")
+  private completedMissionIds: StoryMissionId[] = [];
+  private campaignCompleted = false;
+  private storyMission: {
+    spec: StoryMissionSpec;
+    stageIndex: number;
+    stageTotal: number;
+    objectiveText: string;
+    progressPct: number | null;
+    timerSec: number | null;
+    speedLimitKmh: number | null;
+    suspicionPct: number | null;
+    stageElapsed: number;
+    checkpointIndex: number;
+    targetPoint: { x: number; z: number; radius: number } | null;
+    targetVehicleId: number | null;
+    waveIndex: number;
+  } | null = null;
+  private storyCutscene: {
+    spec: StoryCutsceneSpec;
+    mission: StoryMissionSpec;
+    isOutro: boolean;
+    frameIndex: number;
+    frameElapsed: number;
+    actorsGroup: THREE.Group;
+    actors: {
+      charId: StoryCharacterId;
+      visuals: CharacterVisuals;
+      baseX: number;
+      baseZ: number;
+      baseYaw: number;
+    }[];
+  } | null = null;
+  private storyResult: StoryHudState['missionResult'] = null;
+  private storyBeaconGroup: THREE.Group | null = null;
+  private storyBeaconBeam: THREE.Mesh | null = null;
+  private storyBeaconRing: THREE.Mesh | null = null;
+  private storyProps: {
+    id: number;
+    kind: 'relay' | 'fuel';
+    x: number;
+    y: number;
+    z: number;
+    hp: number;
+    maxHp: number;
+    radius: number;
+    mesh: THREE.Group;
+    destroyed: boolean;
+  }[] = [];
+  private stormFlashTimer = 2.8;
+  private stormFlashIntensity = 0;
 
   // Player On-Foot State
   private playerVisuals: CharacterVisuals;
@@ -908,6 +1074,8 @@ export class BombayGameEngine {
   private virtualClimb = 0;
   private virtualFire = false;
   private virtualAim = false;
+  private virtualSprint = false;
+  private gamepadSprint = false;
   private prevGamepadButtons: boolean[] = [];
 
   // Shared Particle Geo/Mats
@@ -930,6 +1098,21 @@ export class BombayGameEngine {
     this.isMobileTier = !this.isSoftwareGl && detectMobileOrTablet();
     this.isBudgetGpu = !this.isSoftwareGl && detectBudgetTabletOrPhone(this.isMobileTier);
     this.graphicsQuality = loadSavedGraphicsQuality();
+    const savedStore = loadSavedStoreState();
+    this.bharatCoins = savedStore.bharatCoins;
+    this.vipUnlocked = savedStore.vipUnlocked;
+    this.ownedStorePacks = savedStore.ownedStorePacks;
+    this.storeReceipts = savedStore.storeReceipts;
+    this.redeemedSessionIds = savedStore.redeemedSessionIds;
+    const savedStory = loadSavedStoryProgress();
+    this.completedMissionIds = savedStory.completedMissionIds;
+    this.campaignCompleted = savedStory.campaignCompleted;
+    this.armor = this.vipUnlocked ? this.maxArmor : 50;
+    if (this.vipUnlocked) {
+      this.inventory.pistol.reserve = 96;
+      this.inventory.ak47.reserve = 210;
+      this.inventory.rpg.reserve = 8;
+    }
     const effectiveTier = this.getEffectiveGraphicsTier();
     const isEco = effectiveTier === 'eco';
     this.useComposer = !this.isSoftwareGl && !isEco;
@@ -1420,12 +1603,23 @@ export class BombayGameEngine {
     z: number,
     shirtHex?: number,
     isBeachGoer = false,
+    preset?: CharacterPreset,
+    isStoryHostile = false,
   ): NpcEntity {
     const safePos = this.resolveCircleWorldCollision(x, z, 0.55, false, 0, isBeachGoer);
     const startY = this.getBeachFloorY(safePos.x, safePos.z) ?? 0;
-    const visuals = buildCharacterModel(role, this.textures, shirtHex, this.isSoftwareGl, isBeachGoer);
+    const visuals = buildCharacterModel(
+      role,
+      this.textures,
+      shirtHex,
+      this.isSoftwareGl,
+      isBeachGoer,
+      preset ?? (isStoryHostile ? 'mercenary' : undefined),
+    );
     visuals.root.position.set(safePos.x, startY, safePos.z);
-    if (role === 'police') {
+    if (isStoryHostile) {
+      visuals.weaponMeshes.ak47.visible = true;
+    } else if (role === 'police') {
       visuals.weaponMeshes.pistol.visible = true;
     }
     this.scene.add(visuals.root);
@@ -1438,7 +1632,9 @@ export class BombayGameEngine {
     const npc: NpcEntity = {
       id: this.nextEntityId++,
       role,
-      displayName: this.pickNpcDisplayName(role, isBeachGoer),
+      preset: preset ?? (isStoryHostile ? 'mercenary' : undefined),
+      isStoryHostile,
+      displayName: isStoryHostile ? 'Syndicate Enforcer' : this.pickNpcDisplayName(role, isBeachGoer),
       isBeachGoer,
       voicePitch: 0.88 + Math.random() * 0.34,
       visuals,
@@ -1449,8 +1645,8 @@ export class BombayGameEngine {
       vy: 0,
       vz: 0,
       yaw: initialWander,
-      hp: role === 'police' ? 95 : 55,
-      maxHp: role === 'police' ? 95 : 55,
+      hp: isStoryHostile ? 90 : role === 'police' ? 95 : 55,
+      maxHp: isStoryHostile ? 90 : role === 'police' ? 95 : 55,
       alive: true,
       despawnTimer: 0,
       walkPhase: Math.random() * 6,
@@ -1511,6 +1707,10 @@ export class BombayGameEngine {
   // Public Controls for React UI
   public startGame(): void {
     this.audio.init();
+    this.storyMission = null;
+    this.storyCutscene = null;
+    this.storyResult = null;
+    this.clearStoryEntities();
     if (this.phase === 'wasted') {
       this.resetPlayerState();
     }
@@ -1532,6 +1732,7 @@ export class BombayGameEngine {
     this.touchHoldFiredOnce = false;
     this.audio.updateSiren(0, this.elapsed);
     this.mapOpen = false;
+    this.storeOpen = false;
     this.phase = 'playing';
     this.onPhaseChange('playing');
     if (document.pointerLockElement === this.renderer.domElement) {
@@ -1543,6 +1744,7 @@ export class BombayGameEngine {
   public resumeGame(): void {
     this.audio.init();
     this.mapOpen = false;
+    this.storeOpen = false;
     this.phase = 'playing';
     this.onPhaseChange('playing');
     if (document.pointerLockElement === this.renderer.domElement) {
@@ -1556,6 +1758,7 @@ export class BombayGameEngine {
     this.phase = 'paused';
     this.activeShop = null;
     this.mapOpen = false;
+    this.storeOpen = false;
     this.clearAllInputs();
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock();
@@ -1567,8 +1770,36 @@ export class BombayGameEngine {
     this.pushHudSnapshot();
   }
 
+  public goToMainMenu(): void {
+    if (this.phase === 'title') return;
+    this.storyMission = null;
+    this.storyCutscene = null;
+    this.storyResult = null;
+    this.clearStoryEntities();
+    if (this.phase === 'wasted') {
+      this.resetPlayerState();
+    }
+    this.wantedLevel = 0;
+    this.wantedHeat = 0;
+    this.wantedDecayTimer = 0;
+    this.isSprinting = false;
+    this.phase = 'title';
+    this.activeShop = null;
+    this.mapOpen = false;
+    this.storeOpen = false;
+    this.clearAllInputs();
+    if (document.pointerLockElement === this.renderer.domElement) {
+      document.exitPointerLock();
+    }
+    this.audio.stopSpeech();
+    this.audio.updateEngine(false, 0);
+    this.audio.updateSiren(0, this.elapsed);
+    this.onPhaseChange('title');
+    this.pushHudSnapshot();
+  }
+
   public toggleMapMenu(): void {
-    if (this.phase !== 'playing' || this.activeShop) return;
+    if (this.phase !== 'playing' || this.activeShop || this.storeOpen) return;
     this.mapOpen = !this.mapOpen;
     this.clearAllInputs();
     if (this.mapOpen) {
@@ -1586,6 +1817,218 @@ export class BombayGameEngine {
     this.mapOpen = false;
     this.clearAllInputs();
     this.pushHudSnapshot();
+  }
+
+  public openStore(): void {
+    if (this.phase === 'wasted') return;
+    this.audio.init();
+    this.activeShop = null;
+    this.mapOpen = false;
+    this.storeOpen = true;
+    this.storeNotice = null;
+    this.clearAllInputs();
+    this.audio.stopSpeech();
+    this.audio.updateEngine(false, 0);
+    if (document.pointerLockElement === this.renderer.domElement) {
+      document.exitPointerLock();
+    }
+    this.pushHudSnapshot();
+  }
+
+  public closeStore(): void {
+    if (!this.storeOpen) return;
+    this.storeOpen = false;
+    this.clearAllInputs();
+    this.pushHudSnapshot();
+  }
+
+  private persistStore(): void {
+    saveStoreState({
+      bharatCoins: this.bharatCoins,
+      vipUnlocked: this.vipUnlocked,
+      ownedStorePacks: this.ownedStorePacks,
+      storeReceipts: this.storeReceipts,
+      redeemedSessionIds: this.redeemedSessionIds,
+    });
+  }
+
+  private grantStorePackRewards(
+    packId: StorePackId,
+    method: StoreReceipt['method'],
+    paidLabel: string,
+    customOrderId?: string,
+  ): StoreReceipt | null {
+    const pack = STORE_PACKS.find((p) => p.id === packId);
+    if (!pack) return null;
+
+    this.audio.init();
+    const grantedParts: string[] = [];
+
+    if (pack.cashBonus && pack.cashBonus > 0) {
+      this.money += pack.cashBonus;
+      grantedParts.push(`+₹${pack.cashBonus.toLocaleString('en-IN')}`);
+    }
+    if (pack.coinsBonus && pack.coinsBonus > 0) {
+      this.bharatCoins += pack.coinsBonus;
+      grantedParts.push(`+${pack.coinsBonus} Coins`);
+    }
+
+    if (pack.id === 'vip_gold_pass') {
+      this.vipUnlocked = true;
+      this.armor = this.maxArmor;
+      this.stamina = this.maxStamina;
+      this.staminaExhausted = false;
+      grantedParts.push('Gold VIP Active');
+    } else if (pack.id === 'starter_mumbai') {
+      this.armor = this.maxArmor;
+      this.health = this.maxHealth;
+      this.inventory.pistol.reserve += 60;
+      this.inventory.ak47.reserve += 120;
+      this.inventory.rpg.reserve += 4;
+      grantedParts.push('Armor + Max Ammo');
+    } else if (pack.id === 'drop_armory') {
+      this.health = this.maxHealth;
+      this.armor = this.maxArmor;
+      this.stamina = this.maxStamina;
+      this.staminaExhausted = false;
+      this.inventory.pistol.reserve += 60;
+      this.inventory.ak47.reserve += 120;
+      this.inventory.rpg.reserve += 6;
+      grantedParts.push('Full Armor & Ammo');
+    } else if (pack.id === 'drop_bribe') {
+      this.wantedLevel = 0;
+      this.wantedHeat = 0;
+      this.wantedDecayTimer = 0;
+      this.policeSpawnTimer = 0;
+      this.health = this.maxHealth;
+      for (const n of this.npcs) {
+        if (n.role === 'police' && n.alive) {
+          n.alive = false;
+          n.despawnTimer = 0.25;
+        }
+      }
+      for (const v of this.vehicles) {
+        if (v.aiDriver === 'police') {
+          v.aiDriver = 'traffic';
+        }
+      }
+      this.audio.updateSiren(0, this.elapsed);
+      grantedParts.push('0★ Wanted Cleared');
+    } else if (pack.vehicleDrop) {
+      const baseX = this.activeVehicle ? this.activeVehicle.x : this.playerX;
+      const baseZ = this.activeVehicle ? this.activeVehicle.z : this.playerZ;
+      const sideYaw = this.playerYaw + Math.PI * 0.45;
+      const tryX = baseX + Math.sin(sideYaw) * 5.2;
+      const tryZ = Math.min(110, baseZ + Math.cos(sideYaw) * 5.2);
+      const safe = this.resolveCircleWorldCollision(tryX, tryZ, 2.4, false, 0, false);
+      const dropX = safe.z > 113 ? this.city.defaultSpawn.x : safe.x;
+      const dropZ = safe.z > 113 ? this.city.defaultSpawn.z : safe.z;
+
+      for (const v of this.vehicles) {
+        if (v !== this.activeVehicle && Math.hypot(v.x - dropX, v.z - dropZ) < 3.4) {
+          v.x += 4.2;
+          v.z -= 2.4;
+          v.vx = 0;
+          v.vz = 0;
+          v.visuals.root.position.set(v.x, v.y, v.z);
+        }
+      }
+
+      const spawned = this.spawnVehicle(pack.vehicleDrop, dropX, dropZ, this.playerYaw, 'none');
+      this.audio.playIndianHorn(spawned.kind);
+      grantedParts.push(`${spawned.cfg.displayName} Delivered`);
+    }
+
+    if (pack.oneTime && !this.ownedStorePacks.includes(pack.id)) {
+      this.ownedStorePacks = [...this.ownedStorePacks, pack.id];
+    }
+
+    const orderNum = Math.floor(100000 + Math.random() * 899999);
+    const now = new Date();
+    const timestamp = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const receipt: StoreReceipt = {
+      orderId: customOrderId ?? `BH-${orderNum}`,
+      packId: pack.id,
+      title: pack.title,
+      method,
+      paidLabel,
+      summary: grantedParts.join(' · '),
+      timestamp,
+    };
+
+    this.lastStoreReceipt = receipt;
+    this.storeReceipts = [receipt, ...this.storeReceipts].slice(0, 10);
+    this.storeNotice = `Order #${receipt.orderId} Confirmed — ${receipt.summary}`;
+    this.storeNoticeTimer = 6.0;
+    this.persistStore();
+    this.audio.playPickup();
+    this.pushHudSnapshot();
+    return receipt;
+  }
+
+  public purchaseStorePack(
+    packId: StorePackId,
+    method: 'sandbox_iap' | 'bharat_coins' = 'sandbox_iap',
+  ): StoreReceipt | null {
+    if (this.phase === 'wasted') return null;
+    const pack = STORE_PACKS.find((p) => p.id === packId);
+    if (!pack) return null;
+
+    if (pack.oneTime && this.ownedStorePacks.includes(pack.id)) {
+      this.storeNotice = `${pack.title} is already owned on this profile.`;
+      this.storeNoticeTimer = 4.0;
+      this.pushHudSnapshot();
+      return null;
+    }
+
+    if (method === 'bharat_coins') {
+      if (!pack.coinCost || this.bharatCoins < pack.coinCost) {
+        this.storeNotice = `Need ${pack.coinCost ?? 0} Bharat Coins to redeem ${pack.title}.`;
+        this.storeNoticeTimer = 4.0;
+        this.pushHudSnapshot();
+        return null;
+      }
+      this.bharatCoins -= pack.coinCost;
+    }
+
+    const paidLabel =
+      method === 'bharat_coins'
+        ? `${pack.coinCost ?? 0} Bharat Coins`
+        : `₹${pack.priceInr} (${pack.priceUsdLabel}) · Sandbox`;
+    return this.grantStorePackRewards(packId, method, paidLabel);
+  }
+
+  public creditVerifiedCardPurchase(
+    packId: StorePackId,
+    sessionId: string,
+    amountPaidInr: number,
+  ): StoreReceipt | null {
+    if (!sessionId || this.redeemedSessionIds.includes(sessionId)) {
+      this.storeNotice = 'This card checkout session has already been credited.';
+      this.storeNoticeTimer = 4.5;
+      this.pushHudSnapshot();
+      return null;
+    }
+    const pack = STORE_PACKS.find((p) => p.id === packId);
+    if (!pack) return null;
+
+    if (pack.oneTime && this.ownedStorePacks.includes(pack.id)) {
+      this.redeemedSessionIds = [...this.redeemedSessionIds, sessionId].slice(-32);
+      this.persistStore();
+      this.storeNotice = `${pack.title} is already active on this profile.`;
+      this.storeNoticeTimer = 4.5;
+      this.pushHudSnapshot();
+      return null;
+    }
+
+    this.redeemedSessionIds = [...this.redeemedSessionIds, sessionId].slice(-32);
+    const shortId = sessionId.slice(-8).toUpperCase();
+    return this.grantStorePackRewards(
+      packId,
+      'stripe_card',
+      `₹${amountPaidInr.toLocaleString('en-IN')} · Card (Stripe)`,
+      `CARD-${shortId}`,
+    );
   }
 
   public setWaypoint(x: number, z: number, label = 'GPS Waypoint'): void {
@@ -1626,7 +2069,7 @@ export class BombayGameEngine {
   }
 
   public togglePointerLock(): void {
-    if (this.phase !== 'playing' || this.activeShop || this.mapOpen) return;
+    if (this.phase !== 'playing' || this.activeShop || this.mapOpen || this.storeOpen) return;
     if (document.pointerLockElement === this.renderer.domElement) {
       this.freeCursorMode = true;
       document.exitPointerLock();
@@ -1644,6 +2087,9 @@ export class BombayGameEngine {
     this.aimToggle = false;
     this.virtualAim = false;
     this.virtualFire = false;
+    this.virtualSprint = false;
+    this.gamepadSprint = false;
+    this.isSprinting = false;
     this.virtualMoveX = 0;
     this.virtualMoveY = 0;
     this.virtualDriveThrottle = 0;
@@ -1664,6 +2110,10 @@ export class BombayGameEngine {
     this.virtualMoveY = THREE.MathUtils.clamp(y, -1, 1);
   }
 
+  public setVirtualSprint(sprinting: boolean): void {
+    this.virtualSprint = sprinting;
+  }
+
   public setVirtualDrive(throttle: number, steerLeftPlus: number, handbrake: boolean): void {
     this.virtualDriveThrottle = THREE.MathUtils.clamp(throttle, -1, 1);
     this.virtualDriveSteer = THREE.MathUtils.clamp(steerLeftPlus, -1, 1);
@@ -1675,7 +2125,7 @@ export class BombayGameEngine {
   }
 
   public setVirtualFire(firing: boolean): void {
-    if (this.phase !== 'playing' || this.activeShop || this.mapOpen || this.activeVehicle) {
+    if (this.phase !== 'playing' || this.activeShop || this.mapOpen || this.storeOpen || this.activeVehicle) {
       this.virtualFire = false;
       return;
     }
@@ -1688,38 +2138,38 @@ export class BombayGameEngine {
   }
 
   public addLookDelta(dx: number, dy: number, isTouch = true): void {
-    if (this.phase !== 'playing' || this.activeShop) return;
+    if (this.phase !== 'playing' || this.activeShop || this.storeOpen) return;
     const sens = isTouch ? (this.isAiming ? 0.0032 : 0.0052) : this.isAiming ? 0.0018 : 0.0028;
     this.camYaw -= dx * sens;
     this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * sens, -0.35, 0.72);
   }
 
   public toggleAimZoom(): void {
-    if (this.phase !== 'playing' || this.activeShop || this.activeVehicle) return;
+    if (this.phase !== 'playing' || this.activeShop || this.storeOpen || this.activeVehicle) return;
     this.aimToggle = !this.aimToggle;
     this.isAiming = this.isMouseDownRight || this.virtualAim || this.aimToggle;
     this.pushHudSnapshot();
   }
 
   public triggerJump(): void {
-    if (this.phase !== 'playing' || this.activeShop || this.activeVehicle) return;
+    if (this.phase !== 'playing' || this.activeShop || this.storeOpen || this.activeVehicle) return;
     this.jumpBufferTimer = 0.16;
   }
 
   public triggerReload(): void {
-    if (this.phase !== 'playing' || this.activeShop || this.activeVehicle) return;
+    if (this.phase !== 'playing' || this.activeShop || this.storeOpen || this.activeVehicle) return;
     this.startReload();
   }
 
   public triggerHorn(): void {
-    if (this.phase !== 'playing' || !this.activeVehicle) return;
+    if (this.phase !== 'playing' || this.storeOpen || !this.activeVehicle) return;
     this.audio.init();
     this.audio.playIndianHorn(this.activeVehicle.kind);
     this.reactNpcsToHorn(this.activeVehicle.x, this.activeVehicle.z);
   }
 
   public triggerInteract(): void {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || this.storeOpen) return;
     this.audio.init();
     if (this.activeShop) {
       this.closeShop();
@@ -1749,7 +2199,7 @@ export class BombayGameEngine {
   }
 
   public cycleWeapon(): void {
-    if (this.phase !== 'playing' || this.activeVehicle || this.activeShop) return;
+    if (this.phase !== 'playing' || this.activeVehicle || this.activeShop || this.storeOpen) return;
     const order: WeaponId[] = ['lathi', 'pistol', 'ak47', 'rpg'];
     const idx = order.indexOf(this.activeWeapon);
     this.selectWeapon(order[(idx + 1) % order.length]);
@@ -1978,8 +2428,13 @@ export class BombayGameEngine {
   }
 
   public restartGame(): void {
+    if (this.storyMission) {
+      this.retryStoryMission();
+      return;
+    }
     this.audio.init();
     this.resetPlayerState();
+    this.storeOpen = false;
     this.startGraceTimer = 0.65;
     this.phase = 'playing';
     this.onPhaseChange('playing');
@@ -2100,14 +2555,16 @@ export class BombayGameEngine {
   }
 
   public switchCity(nextCityId: CityId): void {
-    if (this.cityId === nextCityId || this.disposed) return;
-    this.cityId = nextCityId;
+    // Campaign & sandbox are strictly set in Mumbai: Maximum City
+    if (nextCityId !== 'mumbai' || this.cityId === nextCityId || this.disposed) return;
+    this.cityId = 'mumbai';
 
     // Reset transient entities & active vehicle before disposing old city assets
     this.activeVehicle = null;
     this.activeShop = null;
     this.nearbyShop = null;
     this.mapOpen = false;
+    this.storeOpen = false;
     this.waypoint = null;
     this.wantedLevel = 0;
     this.wantedHeat = 0;
@@ -2454,7 +2911,10 @@ export class BombayGameEngine {
 
   private resetPlayerState(): void {
     this.health = 100;
-    this.armor = 50;
+    this.armor = this.vipUnlocked ? this.maxArmor : 50;
+    this.stamina = 100;
+    this.isSprinting = false;
+    this.staminaExhausted = false;
     this.wantedLevel = 0;
     this.wantedHeat = 0;
     this.wantedDecayTimer = 0;
@@ -2471,9 +2931,9 @@ export class BombayGameEngine {
     this.resetPlayerRiderPose();
     this.inventory = {
       lathi: { mag: 0, reserve: 0 },
-      pistol: { mag: 12, reserve: 72 },
-      ak47: { mag: 30, reserve: 150 },
-      rpg: { mag: 1, reserve: 6 },
+      pistol: { mag: 12, reserve: this.vipUnlocked ? 96 : 72 },
+      ak47: { mag: 30, reserve: this.vipUnlocked ? 210 : 150 },
+      rpg: { mag: 1, reserve: this.vipUnlocked ? 8 : 6 },
     };
     this.isReloading = false;
     this.reloadTimer = 0;
@@ -2481,6 +2941,7 @@ export class BombayGameEngine {
     this.hitMarkerAlpha = 0;
     this.nearbyShop = null;
     this.activeShop = null;
+    this.storeOpen = false;
     this.clearAllInputs();
     this.camShake = 0;
     // Clear active police and restore damaged city vehicles
@@ -2522,7 +2983,25 @@ export class BombayGameEngine {
 
   // Event Binding
   private onKeyDown = (e: KeyboardEvent): void => {
+    if (this.storyCutscene) {
+      if (!e.repeat && (e.code === 'Space' || e.code === 'Enter')) {
+        e.preventDefault();
+        this.advanceCutscene();
+      } else if (!e.repeat && e.code === 'Escape') {
+        e.preventDefault();
+        this.skipCutscene();
+      }
+      return;
+    }
+    if (this.storyResult && e.code === 'Escape') {
+      this.dismissMissionResult();
+      return;
+    }
     if (e.code === 'Escape') {
+      if (this.storeOpen) {
+        this.closeStore();
+        return;
+      }
       if (this.phase === 'playing' && this.mapOpen) {
         this.closeMapMenu();
         return;
@@ -2536,11 +3015,12 @@ export class BombayGameEngine {
       return;
     }
     if ((e.code === 'Enter' || e.code === 'Space') && this.phase === 'title') {
+      if (this.storeOpen) return;
       e.preventDefault();
       this.startGame();
       return;
     }
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || this.storeOpen || this.storyResult) return;
 
     if (!e.repeat && (e.code === 'Tab' || e.code === 'KeyG') && !this.activeShop) {
       e.preventDefault();
@@ -2598,7 +3078,7 @@ export class BombayGameEngine {
   };
 
   private onMouseDown = (e: MouseEvent): void => {
-    if (this.phase !== 'playing' || this.activeShop || this.mapOpen) return;
+    if (this.phase !== 'playing' || this.activeShop || this.mapOpen || this.storeOpen) return;
     if (e.target !== this.renderer.domElement) return;
     this.audio.init();
     const w = this.container.clientWidth || window.innerWidth;
@@ -2640,7 +3120,7 @@ export class BombayGameEngine {
     this.mouseNdcY = -(e.clientY / h) * 2 + 1;
     this.hasCursorPos = true;
 
-    if (this.phase !== 'playing' || this.activeShop || this.mapOpen) return;
+    if (this.phase !== 'playing' || this.activeShop || this.mapOpen || this.storeOpen) return;
     let dx = 0;
     let dy = 0;
     if (this.pointerLocked) {
@@ -2661,7 +3141,7 @@ export class BombayGameEngine {
   };
 
   private onTouchStart = (e: TouchEvent): void => {
-    if (this.phase !== 'playing' || this.activeShop || this.mapOpen) return;
+    if (this.phase !== 'playing' || this.activeShop || this.mapOpen || this.storeOpen) return;
     if (e.target !== this.renderer.domElement) return;
     this.audio.init();
     this.hasCursorPos = false;
@@ -2703,7 +3183,7 @@ export class BombayGameEngine {
   };
 
   private onTouchMove = (e: TouchEvent): void => {
-    if (this.phase !== 'playing' || this.activeShop || this.mapOpen) return;
+    if (this.phase !== 'playing' || this.activeShop || this.mapOpen || this.storeOpen) return;
     if (this.activeLookTouchId === null) return;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
@@ -2735,6 +3215,7 @@ export class BombayGameEngine {
           !this.activeVehicle &&
           !this.activeShop &&
           !this.mapOpen &&
+          !this.storeOpen &&
           !this.touchHoldActive &&
           !this.touchHoldFiredOnce &&
           this.touchMovedDist < 14 &&
@@ -2751,7 +3232,7 @@ export class BombayGameEngine {
   };
 
   private onWheel = (e: WheelEvent): void => {
-    if (this.phase !== 'playing' || this.activeVehicle || this.activeShop) return;
+    if (this.phase !== 'playing' || this.activeVehicle || this.activeShop || this.storeOpen) return;
     // Debounce Mac trackpad & smooth mouse wheel scroll so 1 flick changes 1 weapon
     const now = performance.now();
     this.wheelDeltaAcc += e.deltaY;
@@ -2816,7 +3297,10 @@ export class BombayGameEngine {
         break;
       }
     }
-    if (!pad) return;
+    if (!pad) {
+      this.gamepadSprint = false;
+      return;
+    }
 
     const b = pad.buttons;
     const a = pad.axes;
@@ -2824,10 +3308,18 @@ export class BombayGameEngine {
     const isJustPressed = (idx: number) => isPressed(idx) && !this.prevGamepadButtons[idx];
 
     // Start / Options (button 9): Pause / Menu
-    if (isJustPressed(9)) {
+    if (isJustPressed(9) && !this.storeOpen) {
       if (this.phase === 'playing') this.pauseGame();
       else if (this.phase === 'paused') this.resumeGame();
       else if (this.phase === 'title') this.startGame();
+    }
+
+    if (this.storeOpen) {
+      if (isJustPressed(1)) {
+        this.closeStore();
+      }
+      this.prevGamepadButtons = Array.from(b, (btn) => Boolean(btn && (btn.pressed || btn.value > 0.4)));
+      return;
     }
 
     if (this.phase !== 'playing') {
@@ -2865,6 +3357,7 @@ export class BombayGameEngine {
     if (Math.abs(stickRY) > 0.04) this.camPitch = THREE.MathUtils.clamp(this.camPitch - stickRY * 2.2 * dt, -0.65, 0.75);
 
     if (this.activeVehicle) {
+      this.gamepadSprint = false;
       // Steer: Left Stick X or D-Pad Left/Right (14/15)
       let steer = stickLX;
       if (isPressed(14)) steer -= 1;
@@ -2919,7 +3412,10 @@ export class BombayGameEngine {
         this.isAiming = true;
       }
 
-      // Fire: RT (button 7) or A (button 0)
+      // Sprint: A button (button 0) or Left Stick Click L3 (button 10)
+      this.gamepadSprint = isPressed(0) || isPressed(10);
+
+      // Fire: RT (button 7)
       const rtFire = (b[7]?.value ?? 0) > 0.2 || isPressed(7);
       if (rtFire) {
         this.tryFireWeapon();
@@ -3058,7 +3554,9 @@ export class BombayGameEngine {
       this.stepNpcs(dt);
       this.audio.updateEngine(false, 0);
       this.audio.updateSiren(0, this.elapsed);
-    } else if (this.phase === 'playing' && !this.mapOpen) {
+    } else if (this.phase === 'playing' && this.storyCutscene) {
+      this.stepCutscene(dt);
+    } else if (this.phase === 'playing' && !this.mapOpen && !this.storeOpen && !this.storyResult) {
       this.stepGameplay(dt);
       if (!this.isSoftwareGl) {
         this.stepPerformanceGovernor(rawDt);
@@ -3278,9 +3776,17 @@ export class BombayGameEngine {
       }
     }
 
+    if (this.storeNoticeTimer > 0) {
+      this.storeNoticeTimer -= dt;
+      if (this.storeNoticeTimer <= 0) {
+        this.storeNotice = null;
+      }
+    }
+
     if (
       !this.activeVehicle &&
       !this.activeShop &&
+      !this.storeOpen &&
       ((this.isMouseDownLeft && WEAPON_SPECS[this.activeWeapon].automatic) || this.virtualFire)
     ) {
       this.tryFireWeapon();
@@ -3289,6 +3795,7 @@ export class BombayGameEngine {
       !this.activeVehicle &&
       !this.activeShop &&
       !this.mapOpen &&
+      !this.storeOpen &&
       this.touchMovedDist < 12 &&
       performance.now() - this.touchStartTime >= 170
     ) {
@@ -3301,6 +3808,12 @@ export class BombayGameEngine {
 
     // Step Player or Active Vehicle
     if (this.activeVehicle) {
+      this.isSprinting = false;
+      const vipRegenMult = this.vipUnlocked ? 2 : 1;
+      this.stamina = Math.min(this.maxStamina, this.stamina + 24 * vipRegenMult * dt);
+      if (this.staminaExhausted && this.stamina >= 25) {
+        this.staminaExhausted = false;
+      }
       this.stepPlayerDriving(dt);
       this.nearbyShop = null;
     } else {
@@ -3319,6 +3832,7 @@ export class BombayGameEngine {
     this.stepProjectiles(dt);
     this.stepParticlesAndTracers(dt);
     this.stepPickups(dt);
+    this.stepStoryMission(dt);
     this.stepWantedAndPolice(dt);
     this.updateCamera(dt);
 
@@ -3337,6 +3851,23 @@ export class BombayGameEngine {
     this.stepRain(dt, focusX, focusZ);
     this.stepDustClouds(dt, focusX, focusZ);
     this.updateDynamicStreetAndVehicleLights(focusX, focusZ);
+
+    // Monsoon storm lightning flashes during Mission 10 ("Eye of the Storm")
+    if (this.storyMission?.spec.id === 'm10_eye_of_storm') {
+      this.stormFlashTimer -= dt;
+      if (this.stormFlashTimer <= 0) {
+        this.stormFlashTimer = 3.2 + Math.random() * 4.5;
+        this.stormFlashIntensity = 1.0;
+      }
+      if (this.stormFlashIntensity > 0) {
+        this.stormFlashIntensity = Math.max(0, this.stormFlashIntensity - dt * 3.8);
+        this.sunLight.intensity = 0.78 + this.stormFlashIntensity * 2.4;
+        this.hemiLight.intensity = 0.65 + this.stormFlashIntensity * 1.15;
+      } else {
+        this.sunLight.intensity = 0.78;
+        this.hemiLight.intensity = 0.65;
+      }
+    }
 
     // Audio siren
     this.audio.updateSiren(this.wantedLevel, this.elapsed);
@@ -3555,14 +4086,39 @@ export class BombayGameEngine {
 
     const rawLen = Math.hypot(moveF, moveR);
     const len = rawLen > 1 ? rawLen : 1;
-    const sprinting =
+    const wantsSprint =
       !this.activeShop &&
       !this.mapOpen &&
+      !this.storeOpen &&
+      rawLen > 0.1 &&
+      !this.isAiming &&
+      !inWater &&
       (this.heldKeys.has('ShiftLeft') ||
         this.heldKeys.has('ShiftRight') ||
-        Math.hypot(this.virtualMoveX, this.virtualMoveY) > 0.85);
+        this.virtualSprint ||
+        this.gamepadSprint);
+
+    if (wantsSprint && !this.staminaExhausted && this.stamina > 0) {
+      this.isSprinting = true;
+      this.stamina = Math.max(0, this.stamina - 22 * dt);
+      if (this.stamina <= 0.01) {
+        this.stamina = 0;
+        this.staminaExhausted = true;
+        this.isSprinting = false;
+      }
+    } else {
+      this.isSprinting = false;
+      const vipRegenMult = this.vipUnlocked ? 2 : 1;
+      const regenRate = (rawLen > 0.04 ? 14 : 24) * vipRegenMult;
+      this.stamina = Math.min(this.maxStamina, this.stamina + regenRate * dt);
+      if (this.staminaExhausted && this.stamina >= 25) {
+        this.staminaExhausted = false;
+      }
+    }
+
+    const sprinting = this.isSprinting;
     const speed =
-      (inWater ? 4.4 : this.isAiming ? 3.8 : sprinting ? 8.6 : 5.4) * Math.min(1, rawLen);
+      (inWater ? 4.4 : this.isAiming ? 3.8 : sprinting ? 9.6 : 5.4) * Math.min(1, rawLen);
 
     if (rawLen > 0.04) {
       const dirX = (fX * moveF + rX * moveR) / len;
@@ -3573,7 +4129,7 @@ export class BombayGameEngine {
         const targetYaw = Math.atan2(dirX, dirZ);
         this.playerYaw = this.dampAngle(this.playerYaw, targetYaw, 14, dt);
       }
-      this.playerWalkPhase += dt * (inWater ? 6.5 : sprinting ? 13 : 8.5);
+      this.playerWalkPhase += dt * (inWater ? 6.5 : sprinting ? 14.5 : 8.5);
     } else {
       this.playerVx = THREE.MathUtils.damp(this.playerVx, 0, 14, dt);
       this.playerVz = THREE.MathUtils.damp(this.playerVz, 0, 14, dt);
@@ -3636,31 +4192,51 @@ export class BombayGameEngine {
     this.playerX = resolved.x;
     this.playerZ = resolved.z;
 
-    // Animate player limbs (swim stroke vs walk/run/parachute)
+    // Animate articulated player limbs (swim stroke vs walk/run/parachute)
     const horizSpeed = Math.hypot(this.playerVx, this.playerVz);
     if (inWater) {
       const stroke = Math.sin(this.playerWalkPhase);
       this.playerVisuals.leftArmPivot.rotation.x = -1.35 + stroke * 0.65;
       this.playerVisuals.rightArmPivot.rotation.x = -1.35 - stroke * 0.65;
+      this.playerVisuals.leftForearmPivot.rotation.x = -0.35;
+      this.playerVisuals.rightForearmPivot.rotation.x = -0.35;
       this.playerVisuals.leftLegPivot.rotation.x = stroke * 0.45;
       this.playerVisuals.rightLegPivot.rotation.x = -stroke * 0.45;
+      this.playerVisuals.leftShinPivot.rotation.x = 0.25;
+      this.playerVisuals.rightShinPivot.rotation.x = 0.25;
     } else if (this.playerY > 3.2 && !this.playerGrounded) {
       this.playerVisuals.leftArmPivot.rotation.x = -2.4;
       this.playerVisuals.rightArmPivot.rotation.x = -2.4;
+      this.playerVisuals.leftForearmPivot.rotation.x = -0.2;
+      this.playerVisuals.rightForearmPivot.rotation.x = -0.2;
       this.playerVisuals.leftLegPivot.rotation.x = 0.2;
       this.playerVisuals.rightLegPivot.rotation.x = -0.2;
+      this.playerVisuals.leftShinPivot.rotation.x = 0.3;
+      this.playerVisuals.rightShinPivot.rotation.x = 0.3;
     } else {
-      const swing = horizSpeed > 0.35 ? Math.sin(this.playerWalkPhase) * 0.65 : 0;
+      const swingAmp = sprinting ? 0.88 : 0.58;
+      const swing = horizSpeed > 0.35 ? Math.sin(this.playerWalkPhase) * swingAmp : 0;
+      const leftKneeBend = horizSpeed > 0.35 ? Math.max(0.08, -Math.cos(this.playerWalkPhase) * (sprinting ? 0.92 : 0.52)) : 0.04;
+      const rightKneeBend = horizSpeed > 0.35 ? Math.max(0.08, Math.cos(this.playerWalkPhase) * (sprinting ? 0.92 : 0.52)) : 0.04;
+
       this.playerVisuals.leftLegPivot.rotation.x = swing;
       this.playerVisuals.rightLegPivot.rotation.x = -swing;
-      this.playerVisuals.leftArmPivot.rotation.x = -swing * 0.7;
+      this.playerVisuals.leftShinPivot.rotation.x = leftKneeBend;
+      this.playerVisuals.rightShinPivot.rotation.x = rightKneeBend;
+
+      this.playerVisuals.leftArmPivot.rotation.x = -swing * (sprinting ? 0.88 : 0.65);
+      this.playerVisuals.leftForearmPivot.rotation.x = horizSpeed > 0.35 ? (sprinting ? -0.95 : -0.45) : -0.18;
 
       if (this.meleeSwingTimer > 0) {
         this.playerVisuals.rightArmPivot.rotation.x = -1.6 + Math.sin(this.meleeSwingTimer * 24) * 1.1;
+        this.playerVisuals.rightForearmPivot.rotation.x = -0.35;
       } else if (this.activeWeapon !== 'lathi' && (this.isAiming || this.fireCooldown > 0)) {
-        this.playerVisuals.rightArmPivot.rotation.x = -Math.PI * 0.48;
+        this.playerVisuals.rightArmPivot.rotation.x = -Math.PI * 0.44;
+        this.playerVisuals.rightForearmPivot.rotation.x = -0.22;
       } else {
-        this.playerVisuals.rightArmPivot.rotation.x = swing * 0.7;
+        this.playerVisuals.rightArmPivot.rotation.x = swing * (sprinting ? 0.88 : 0.65);
+        this.playerVisuals.rightForearmPivot.rotation.x =
+          this.activeWeapon === 'ak47' || this.activeWeapon === 'rpg' ? -0.58 : horizSpeed > 0.35 ? -0.42 : -0.16;
       }
     }
 
@@ -3668,7 +4244,14 @@ export class BombayGameEngine {
       this.playerVisuals.weaponMeshes[k].visible = !inWater && k === this.activeWeapon;
     });
     this.playerVisuals.root.position.set(this.playerX, this.playerY, this.playerZ);
+    this.playerVisuals.root.rotation.order = 'YXZ';
     this.playerVisuals.root.rotation.y = this.playerYaw;
+    this.playerVisuals.root.rotation.x = THREE.MathUtils.damp(
+      this.playerVisuals.root.rotation.x,
+      sprinting && this.playerGrounded ? 0.13 : 0,
+      12,
+      dt,
+    );
     this.playerVisuals.contactShadow.visible = !inWater && this.playerY < 1.2;
     this.playerVisuals.contactShadow.position.y = Math.max(0.025, 0.025 - this.playerY);
   }
@@ -3678,13 +4261,18 @@ export class BombayGameEngine {
     this.playerVisuals.contactShadow.visible = true;
     if (this.playerVisuals.riderHelmet) this.playerVisuals.riderHelmet.visible = false;
     if (this.playerVisuals.deliveryPack) this.playerVisuals.deliveryPack.visible = false;
-    this.playerVisuals.shirtMat.color.setHex(0xc97b36);
+    this.playerVisuals.shirtMat.color.setHex(0x262932);
+    this.playerVisuals.root.rotation.order = 'YXZ';
     this.playerVisuals.root.rotation.set(0, this.playerYaw, 0);
     this.playerVisuals.head.rotation.set(0, 0, 0);
     this.playerVisuals.leftArmPivot.rotation.set(0, 0, 0);
     this.playerVisuals.rightArmPivot.rotation.set(0, 0, 0);
+    this.playerVisuals.leftForearmPivot.rotation.set(-0.18, 0, 0);
+    this.playerVisuals.rightForearmPivot.rotation.set(-0.18, 0, 0);
     this.playerVisuals.leftLegPivot.rotation.set(0, 0, 0);
     this.playerVisuals.rightLegPivot.rotation.set(0, 0, 0);
+    this.playerVisuals.leftShinPivot.rotation.set(0, 0, 0);
+    this.playerVisuals.rightShinPivot.rotation.set(0, 0, 0);
     this.syncPlayerWeaponVisual();
   }
 
@@ -3731,8 +4319,12 @@ export class BombayGameEngine {
       );
     }
     this.playerVisuals.rightLegPivot.rotation.set(-0.98, 0, 0.26);
-    this.playerVisuals.leftArmPivot.rotation.set(-1.32, 0, -0.16);
-    this.playerVisuals.rightArmPivot.rotation.set(-1.32, 0, 0.16);
+    this.playerVisuals.leftShinPivot.rotation.set(parked ? 0.35 : 1.05, 0, 0);
+    this.playerVisuals.rightShinPivot.rotation.set(1.05, 0, 0);
+    this.playerVisuals.leftArmPivot.rotation.set(-1.12, 0, -0.16);
+    this.playerVisuals.rightArmPivot.rotation.set(-1.12, 0, 0.16);
+    this.playerVisuals.leftForearmPivot.rotation.set(-0.38, 0, 0);
+    this.playerVisuals.rightForearmPivot.rotation.set(-0.38, 0, 0);
     this.playerVisuals.head.rotation.set(-0.18, v.steerAngle * 0.45, 0);
   }
 
@@ -3818,6 +4410,9 @@ export class BombayGameEngine {
       this.aimToggle = false;
       this.virtualAim = false;
       this.virtualFire = false;
+      this.virtualSprint = false;
+      this.gamepadSprint = false;
+      this.isSprinting = false;
       this.isAiming = false;
       if (best.kind === 'bullet') {
         this.syncMotorcycleRider(1, true);
@@ -4595,7 +5190,7 @@ export class BombayGameEngine {
       const distToFocus = Math.hypot(targetX - n.x, targetZ - n.z);
 
       // Recycle far-away street pedestrians back toward the active neighborhood; cull far animation updates on tablets
-      if (n.role === 'pedestrian' && !n.isBeachGoer && distToFocus > 86 && targetX < 120) {
+      if (n.role === 'pedestrian' && !n.isBeachGoer && !n.isStoryHostile && distToFocus > 86 && targetX < 120) {
         const ang = Math.random() * Math.PI * 2;
         const dist = 32 + Math.random() * 24;
         const rx = THREE.MathUtils.clamp(targetX + Math.sin(ang) * dist, -112, 112);
@@ -4610,13 +5205,13 @@ export class BombayGameEngine {
         n.visuals.root.position.set(n.x, n.y, n.z);
         continue;
       }
-      if (n.role === 'pedestrian' && distToFocus > (isEco ? 58 : 74)) {
+      if (n.role === 'pedestrian' && !n.isStoryHostile && distToFocus > (isEco ? 58 : 74)) {
         continue;
       }
 
       const npcFloorY = this.getBeachFloorY(n.x, n.z) ?? 0;
 
-      if (n.role === 'pedestrian') {
+      if (n.role === 'pedestrian' && !n.isStoryHostile) {
         const fleeing = this.wantedLevel > 0 && distToFocus < 18;
         if (fleeing || n.dodgeTimer > 0) {
           n.socialPartnerId = null;
@@ -4829,7 +5424,7 @@ export class BombayGameEngine {
           );
           activeAmbientBubbles++;
         }
-      } else if (this.wantedLevel <= 0) {
+      } else if (!n.isStoryHostile && this.wantedLevel <= 0) {
         // Off-alert police patrol calmly when wanted level drops to zero
         n.hasSeenPlayer = false;
         n.wanderTimer -= dt;
@@ -4841,7 +5436,7 @@ export class BombayGameEngine {
         n.vz = THREE.MathUtils.damp(n.vz, Math.cos(n.wanderAngle) * 1.4, 8, dt);
         n.yaw = this.dampAngle(n.yaw, n.wanderAngle, 8, dt);
       } else {
-        // Tactical Police Officer AI: Line-of-Sight, Corner Navigation, Flanking & Separation
+        // Tactical Police & Syndicate Enforcer AI: Line-of-Sight, Corner Navigation, Flanking & Separation
         const dx = targetX - n.x;
         const dz = targetZ - n.z;
         const dist = Math.hypot(dx, dz);
@@ -4868,7 +5463,7 @@ export class BombayGameEngine {
         let moveSpeed = 0;
 
         if (!hasLos || dist > 16.5) {
-          moveSpeed = 5.1 + Math.min(1.2, this.wantedLevel * 0.24);
+          moveSpeed = 5.1 + Math.min(1.2, (n.isStoryHostile ? 2 : this.wantedLevel) * 0.24);
           const offsets = [0, 0.78 * n.strafeDir, -0.78 * n.strafeDir, 1.45 * n.strafeDir, -1.45 * n.strafeDir];
           for (const off of offsets) {
             const candidate = angleToGoal + off;
@@ -4915,7 +5510,7 @@ export class BombayGameEngine {
         let sepZ = 0;
         for (let j = 0; j < this.npcs.length; j++) {
           const other = this.npcs[j];
-          if (other === n || !other.alive || other.role !== 'police') continue;
+          if (other === n || !other.alive || (other.role !== 'police' && !other.isStoryHostile)) continue;
           const sx = n.x - other.x;
           const sz = n.z - other.z;
           const sd = Math.hypot(sx, sz);
@@ -4935,8 +5530,10 @@ export class BombayGameEngine {
         if (hasLos && dist < 24 && n.speechCooldown <= 0 && activeAmbientBubbles < 2) {
           this.triggerNpcSpeech(
             n,
-            this.generateNpcDialogue(n, 'police'),
-            'police',
+            n.isStoryHostile
+              ? 'Rathore wants Sawant stopped! Lock this street down!'
+              : this.generateNpcDialogue(n, 'police'),
+            n.isStoryHostile ? 'panic' : 'police',
             3.2,
             dist < 16,
           );
@@ -4945,7 +5542,8 @@ export class BombayGameEngine {
 
         n.fireCooldown -= dt;
         if (this.phase === 'playing' && !this.activeShop && hasLos && dist < 36 && n.fireCooldown <= 0) {
-          n.fireCooldown = Math.max(0.38, 1.25 - this.wantedLevel * 0.15);
+          const level = n.isStoryHostile ? 2 : this.wantedLevel;
+          n.fireCooldown = Math.max(0.42, 1.3 - level * 0.14);
           this.npcShootAtPlayer(n);
         }
       }
@@ -4964,7 +5562,7 @@ export class BombayGameEngine {
       n.x = res.x;
       n.z = res.z;
       if (res.hit) {
-        if (n.role === 'pedestrian') n.wanderAngle += Math.PI * 0.75;
+        if (n.role === 'pedestrian' && !n.isStoryHostile) n.wanderAngle += Math.PI * 0.75;
         else n.strafeDir *= -1;
       }
 
@@ -4981,27 +5579,42 @@ export class BombayGameEngine {
         }
       }
 
-      // Natural walk stride, panic raise, social/talk gestures, breathing & head tracking
+      // Natural walk stride, panic raise, social/talk gestures, elbow/knee joint articulation, breathing & head tracking
       const hSpd = Math.hypot(n.vx, n.vz);
       n.walkPhase += dt * (hSpd * 2.15);
       const swing = hSpd > 0.3 ? Math.sin(n.walkPhase) * Math.min(0.72, 0.38 + hSpd * 0.08) : 0;
       n.visuals.leftLegPivot.rotation.x = swing;
       n.visuals.rightLegPivot.rotation.x = -swing;
+      n.visuals.leftShinPivot.rotation.x =
+        hSpd > 0.3 ? Math.max(0.05, Math.sin(n.walkPhase + 0.7) * 0.55) : 0.04;
+      n.visuals.rightShinPivot.rotation.x =
+        hSpd > 0.3 ? Math.max(0.05, Math.sin(n.walkPhase + Math.PI + 0.7) * 0.55) : 0.04;
 
-      const isPanicked = n.role === 'pedestrian' && ((this.wantedLevel > 0 && distToFocus < 18) || n.dodgeTimer > 0);
-      if (n.role === 'police') {
+      const isPanicked =
+        n.role === 'pedestrian' &&
+        !n.isStoryHostile &&
+        ((this.wantedLevel > 0 && distToFocus < 18) || n.dodgeTimer > 0);
+      if (n.role === 'police' || n.isStoryHostile) {
         n.visuals.leftArmPivot.rotation.x = -swing * 0.55;
-        n.visuals.rightArmPivot.rotation.x = -Math.PI * 0.45;
+        n.visuals.rightArmPivot.rotation.x = -Math.PI * 0.42;
+        n.visuals.leftForearmPivot.rotation.x = hSpd > 0.3 ? -0.45 : -0.22;
+        n.visuals.rightForearmPivot.rotation.x = -0.34;
       } else if (isPanicked) {
         const flail = Math.sin(this.elapsed * 14 + n.id) * 0.28;
         n.visuals.leftArmPivot.rotation.x = -1.15 + flail;
         n.visuals.rightArmPivot.rotation.x = -1.15 - flail;
+        n.visuals.leftForearmPivot.rotation.x = -0.58;
+        n.visuals.rightForearmPivot.rotation.x = -0.58;
       } else if ((n.talkPauseTimer > 0 || n.socialTimer > 0) && n.speechTimer > 0) {
         n.visuals.leftArmPivot.rotation.x = -0.32 + Math.cos(this.elapsed * 5.2 + n.id) * 0.14;
         n.visuals.rightArmPivot.rotation.x = -0.78 + Math.sin(this.elapsed * 6.5 + n.id) * 0.24;
+        n.visuals.leftForearmPivot.rotation.x = -0.55;
+        n.visuals.rightForearmPivot.rotation.x = -0.68 + Math.sin(this.elapsed * 6.5 + n.id) * 0.22;
       } else {
         n.visuals.leftArmPivot.rotation.x = -swing * 0.58;
         n.visuals.rightArmPivot.rotation.x = swing * 0.58;
+        n.visuals.leftForearmPivot.rotation.x = hSpd > 0.3 ? -0.36 : -0.18;
+        n.visuals.rightForearmPivot.rotation.x = hSpd > 0.3 ? -0.36 : -0.18;
       }
 
       // Subtle breathing & torso sway
@@ -5069,14 +5682,17 @@ export class BombayGameEngine {
     this.spawnParticles(n.x, n.y + 1.1, n.z, 4, 'blood');
     if (byPlayer) {
       this.hitMarkerAlpha = 1;
-      this.addWantedHeat(n.role === 'police' ? 35 : 22);
+      if (!n.isStoryHostile) {
+        this.addWantedHeat(n.role === 'police' ? 35 : 22);
+      }
     }
     if (n.hp <= 0) {
       n.alive = false;
       n.despawnTimer = 6.0;
       if (byPlayer) {
         this.kills++;
-        this.money += n.role === 'police' ? 600 : 250;
+        const baseReward = n.isStoryHostile ? 500 : n.role === 'police' ? 600 : 250;
+        this.money += Math.round(baseReward * (this.vipUnlocked ? 1.25 : 1));
         this.spawnPickup(Math.random() > 0.35 ? 'cash' : 'ammo', 400, n.x, n.z);
       }
     }
@@ -5106,6 +5722,7 @@ export class BombayGameEngine {
       this.phase = 'wasted';
       this.activeShop = null;
       this.nearbyShop = null;
+      this.storeOpen = false;
       this.clearAllInputs();
       if (document.pointerLockElement === this.renderer.domElement) {
         document.exitPointerLock();
@@ -5202,7 +5819,16 @@ export class BombayGameEngine {
   }
 
   private tryFireWeapon(overrideNdc?: { x: number; y: number }): void {
-    if (this.fireCooldown > 0 || this.isReloading || this.phase !== 'playing' || this.startGraceTimer > 0) return;
+    if (
+      this.fireCooldown > 0 ||
+      this.isReloading ||
+      this.phase !== 'playing' ||
+      this.startGraceTimer > 0 ||
+      this.storyCutscene ||
+      this.storyResult
+    ) {
+      return;
+    }
     const dockY = this.getDockFloorY(this.playerX, this.playerZ);
     const beachY = this.getBeachFloorY(this.playerX, this.playerZ);
     const onDryBeach = beachY !== null && beachY > -0.18;
@@ -5260,6 +5886,16 @@ export class BombayGameEngine {
         );
         if (t !== null && t > 1.0 && t < cursorT) cursorT = t;
       }
+      for (const prop of this.storyProps) {
+        if (prop.destroyed) continue;
+        const t = this.raySphereDist(
+          _cursorNear.x, _cursorNear.y, _cursorNear.z,
+          _v1.x, _v1.y, _v1.z,
+          prop.x, prop.y + 1.0, prop.z,
+          prop.radius + 0.35,
+        );
+        if (t !== null && t > 1.0 && t < cursorT) cursorT = t;
+      }
       for (const b of this.city.buildings) {
         const t = this.rayBoxDist(
           _cursorNear.x, _cursorNear.y, _cursorNear.z,
@@ -5294,6 +5930,13 @@ export class BombayGameEngine {
           n.vz += fwdZ * 8;
           n.vy = 2.5;
           this.damageNpc(n, spec.damage, true);
+        }
+      }
+      for (const prop of this.storyProps) {
+        if (prop.destroyed) continue;
+        const dist = Math.hypot(prop.x - this.playerX, prop.z - this.playerZ);
+        if (dist < spec.range + prop.radius) {
+          this.damageStoryProp(prop, spec.damage);
         }
       }
       this.pushHudSnapshot();
@@ -5347,6 +5990,7 @@ export class BombayGameEngine {
     let bestT = spec.range;
     let hitNpc: NpcEntity | null = null;
     let hitVehicle: VehicleEntity | null = null;
+    let hitStoryProp: (typeof this.storyProps)[number] | null = null;
 
     // NPC sphere intersection
     for (const n of this.npcs) {
@@ -5355,6 +5999,30 @@ export class BombayGameEngine {
       if (t !== null && t < bestT) {
         bestT = t;
         hitNpc = n;
+        hitVehicle = null;
+        hitStoryProp = null;
+      }
+    }
+
+    // Story Prop (Relay / Fuel Depot) sphere intersection
+    for (const prop of this.storyProps) {
+      if (prop.destroyed) continue;
+      const t = this.raySphereDist(
+        muzX,
+        muzY,
+        muzZ,
+        _rayDir.x,
+        _rayDir.y,
+        _rayDir.z,
+        prop.x,
+        prop.y + 1.0,
+        prop.z,
+        prop.radius + 0.35,
+      );
+      if (t !== null && t < bestT) {
+        bestT = t;
+        hitStoryProp = prop;
+        hitNpc = null;
         hitVehicle = null;
       }
     }
@@ -5377,6 +6045,7 @@ export class BombayGameEngine {
         bestT = t;
         hitVehicle = v;
         hitNpc = null;
+        hitStoryProp = null;
       }
     }
 
@@ -5387,6 +6056,7 @@ export class BombayGameEngine {
         bestT = t;
         hitNpc = null;
         hitVehicle = null;
+        hitStoryProp = null;
       }
     }
 
@@ -5398,13 +6068,18 @@ export class BombayGameEngine {
 
     if (hitNpc) {
       this.damageNpc(hitNpc, spec.damage, true);
+    } else if (hitStoryProp) {
+      this.damageStoryProp(hitStoryProp, spec.damage);
+      this.spawnParticles(hitX, hitY, hitZ, 5, 'spark');
     } else if (hitVehicle) {
       hitVehicle.hp -= spec.damage * 0.85;
       hitVehicle.lastHitByPlayer = true;
       this.hitMarkerAlpha = 0.8;
       this.spawnParticles(hitX, hitY, hitZ, 4, 'spark');
-      if (hitVehicle.kind === 'police') this.addWantedHeat(20);
-      else this.addWantedHeat(10);
+      if (!hitVehicle.isStoryTarget) {
+        if (hitVehicle.kind === 'police') this.addWantedHeat(20);
+        else this.addWantedHeat(10);
+      }
     } else if (bestT < spec.range) {
       this.spawnParticles(hitX, hitY, hitZ, 3, 'spark');
     } else {
@@ -5493,6 +6168,14 @@ export class BombayGameEngine {
           }
         }
       }
+      if (!explode) {
+        for (const prop of this.storyProps) {
+          if (!prop.destroyed && Math.hypot(p.x - prop.x, p.z - prop.z) < prop.radius + 0.6 && p.y < 3.6) {
+            explode = true;
+            break;
+          }
+        }
+      }
 
       if (explode) {
         this.triggerExplosion(p.x, Math.max(0.4, p.y), p.z, 11.5, 160, p.ownerIsPlayer);
@@ -5567,6 +6250,16 @@ export class BombayGameEngine {
         prop.vry = (Math.random() - 0.5) * 14;
         prop.vrz = (Math.random() - 0.5) * 14;
         prop.settled = false;
+      }
+    }
+
+    // Blast Story Objective Props (Signal Relays & Fuel Depots)
+    for (const prop of this.storyProps) {
+      if (prop.destroyed) continue;
+      const dist = Math.hypot(prop.x - ex, prop.z - ez);
+      if (dist < radius + prop.radius) {
+        const falloff = Math.max(0.25, 1 - dist / (radius + prop.radius));
+        this.damageStoryProp(prop, maxDamage * falloff);
       }
     }
   }
@@ -5849,7 +6542,7 @@ export class BombayGameEngine {
     this.camera.lookAt(this.camLook);
 
     const targetFov =
-      this.isAiming && !v ? 46 : v?.cfg.domain === 'air' ? 72 : v ? 66 : 60;
+      this.isAiming && !v ? 46 : v?.cfg.domain === 'air' ? 72 : v ? 66 : this.isSprinting ? 66 : 60;
     if (Math.abs(this.camera.fov - targetFov) > 0.1) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 12, dt);
       this.camera.updateProjectionMatrix();
@@ -6052,52 +6745,23 @@ export class BombayGameEngine {
       }
     }
     if (z > 122) {
-      return CITY_CONFIGS[this.cityId].waterLabel;
+      return x < 0 ? 'Bandra–Worli Sea Link Waters' : 'Mumbai Harbor · Gateway Waters';
     }
     if (x > 110) {
       const c = CITY_CONFIGS[this.cityId];
       return `${c.airportName} (${c.airportCode})`;
     }
-    if (this.cityId === 'ahmedabad') {
-      if (z > 82) return 'Sabarmati Riverfront';
-      if (Math.abs(x) < 35 && Math.abs(z) < 35) return 'Manek Chowk · Teen Darwaza';
-      if (x < -35) return 'SG Highway Corridor';
-      if (x > 35) return 'Kankaria Lakefront';
-      return 'CG Road, Navrangpura';
-    }
-    if (this.cityId === 'kochi') {
-      if (z > 82) return 'Fort Kochi Backwaters';
-      if (Math.abs(x) < 35 && Math.abs(z) < 35) return 'Fort Kochi Heritage Square';
-      if (x < -35) return 'Willingdon Harbour Bypass';
-      if (x > 35) return 'Jew Town, Mattancherry';
-      return 'MG Road, Ernakulam';
-    }
-    if (this.cityId === 'delhi') {
-      if (z > 82) return 'Yamuna Ghats & Metro Line';
-      if (Math.abs(x) < 35 && Math.abs(z) < 35) return 'Kartavya Path · India Gate';
-      if (x < -35) return 'Karol Bagh Bypass';
-      if (x > 35) return 'Chandni Chowk Bazaar';
-      return 'Connaught Place, CP';
-    }
-    if (this.cityId === 'chennai') {
-      if (z > 82) return 'Marina Beach & Lighthouse';
-      if (Math.abs(x) < 35 && Math.abs(z) < 35) return 'T. Nagar · Pondy Bazaar';
-      if (x < -35) return 'OMR IT Expressway';
-      if (x > 35) return 'Mylapore Kapaleeshwarar';
-      return 'Anna Salai, Mount Road';
-    }
-    if (this.cityId === 'thiruvananthapuram') {
-      if (z > 82) return 'Kovalam Beach & Lighthouse';
-      if (Math.abs(x) < 35 && Math.abs(z) < 35) return 'East Fort · Padma Square';
-      if (x < -35) return 'Technopark Kazhakootam Bypass';
-      if (x > 35) return 'Kowdiar Palace Avenue';
-      return 'MG Road, Statue Junction';
-    }
-    if (z > 82) return 'Marine Drive Promenade';
-    if (Math.abs(x) < 35 && Math.abs(z) < 35) return 'Bazaar Chowk, Dadar';
-    if (x < -35) return 'Dharavi Industrial Bypass';
-    if (x > 35) return 'Colaba Causeway';
-    return 'Bandra West Avenue';
+    if (z > 98 && x < 25) return 'Bandra–Worli Sea Link';
+    if (z > 82 && x >= 25) return 'Nariman Point · Marine Drive';
+    if (x < -58 && z > 35) return 'Worli Koliwada';
+    if (x < -45 && z < -35) return 'Dharavi Lanes';
+    if (x < -25 && z >= -35 && z <= 35) return 'Lower Parel · Shakti Mills';
+    if (x > 45 && z > 50) return 'Mazgaon Docks';
+    if (x > 55 && z >= -5 && z <= 50) return 'Ballard Estate · Fort';
+    if (x > 55 && z < -5) return 'Sewri Warehouses';
+    if (z < -45) return 'Bandra Linking Road';
+    if (Math.abs(x) < 35 && Math.abs(z) < 35) return 'Bazaar Chowk · CSMT';
+    return 'South Mumbai Corridor';
   }
 
   private findNearbyShop(): ShopKind | null {
@@ -6360,7 +7024,9 @@ export class BombayGameEngine {
   }
 
   private getInteractPrompt(): string | null {
-    if (this.activeShop || this.mapOpen) return null;
+    if (this.activeShop || this.mapOpen || this.storeOpen || this.storyCutscene || this.storyResult) {
+      return null;
+    }
     if (this.activeVehicle) {
       if (this.activeVehicle.cfg.domain === 'air') {
         return '[W/S] Thrust · [A/D] Steer · [Space/Shift] Climb/Descend · [F] Exit';
@@ -6437,12 +7103,24 @@ export class BombayGameEngine {
         isTraffic: v.aiDriver === 'traffic',
       });
     }
+    if (this.storyMission?.targetPoint) {
+      blips.push({
+        x: this.storyMission.targetPoint.x,
+        z: this.storyMission.targetPoint.z,
+        type: 'story',
+      });
+    }
+    for (const prop of this.storyProps) {
+      if (!prop.destroyed) {
+        blips.push({ x: prop.x, z: prop.z, type: 'story' });
+      }
+    }
     for (const n of this.npcs) {
       if (!n.alive) continue;
       blips.push({
         x: n.x,
         z: n.z,
-        type: n.role === 'police' ? 'police' : 'pedestrian',
+        type: n.isStoryHostile ? 'enemy' : n.role === 'police' ? 'police' : 'pedestrian',
         yaw: n.yaw,
       });
     }
@@ -6452,7 +7130,7 @@ export class BombayGameEngine {
 
     // Project active nearby NPC speech bubbles to normalized screen % (max 3 closest, never behind camera)
     const npcBubbles: NpcSpeechBubble[] = [];
-    if (this.phase === 'playing' && !this.mapOpen && !this.activeShop) {
+    if (this.phase === 'playing' && !this.mapOpen && !this.activeShop && !this.storeOpen) {
       const camX = this.camera.position.x;
       const camZ = this.camera.position.z;
       const candidates: { dist: number; bubble: NpcSpeechBubble }[] = [];
@@ -6505,11 +7183,22 @@ export class BombayGameEngine {
       maxHealth: this.maxHealth,
       armor: this.armor > 0 ? Math.max(1, Math.round(this.armor)) : 0,
       maxArmor: this.maxArmor,
+      stamina: Math.round(this.stamina),
+      maxStamina: this.maxStamina,
+      isSprinting: this.isSprinting,
+      staminaExhausted: this.staminaExhausted,
       money: this.money,
       bankBalance: this.bankBalance,
       bankLoan: this.bankLoan,
       bankHeistCooldownSec: Math.ceil(this.bankHeistCooldown),
       bankNotice: this.bankNotice,
+      bharatCoins: this.bharatCoins,
+      vipUnlocked: this.vipUnlocked,
+      ownedStorePacks: this.ownedStorePacks,
+      storeOpen: this.storeOpen,
+      storeNotice: this.storeNotice,
+      lastStoreReceipt: this.lastStoreReceipt,
+      storeReceipts: this.storeReceipts,
       wantedLevel: this.wantedLevel,
       wantedCooldownPct:
         this.wantedLevel > 0
@@ -6566,7 +7255,1106 @@ export class BombayGameEngine {
         (this.isAiming ? -4 : 0),
       hitMarkerAlpha: this.hitMarkerAlpha,
       damageFlashAlpha: this.damageFlashAlpha,
+      story: this.buildStoryHudState(),
     });
+  }
+
+  // =========================================================================
+  // MUMBAI: MAXIMUM CITY — STORY MODE & 3D CUTSCENE DIRECTOR
+  // =========================================================================
+
+  public startCampaignFromMenu(): void {
+    const nextMission =
+      STORY_MISSIONS.find((m) => !m.isPostGame && !this.completedMissionIds.includes(m.id)) ??
+      STORY_MISSIONS[0];
+    this.startStoryMission(nextMission.id);
+  }
+
+  public startStoryMission(missionId: StoryMissionId): void {
+    const spec = STORY_MISSIONS.find((m) => m.id === missionId);
+    if (!spec || this.disposed) return;
+
+    this.audio.init();
+    this.clearStoryEntities();
+    this.storyResult = null;
+    this.resetPlayerState();
+    this.storeOpen = false;
+    this.mapOpen = false;
+    this.activeShop = null;
+    this.waypoint = null;
+    this.startGraceTimer = 0.7;
+
+    if (spec.recommendedWeapon) {
+      this.activeWeapon = spec.recommendedWeapon;
+      this.syncPlayerWeaponVisual();
+    }
+
+    this.storyMission = {
+      spec,
+      stageIndex: 0,
+      stageTotal: this.getMissionStageTotal(spec.id),
+      objectiveText: spec.summary,
+      progressPct: null,
+      timerSec: null,
+      speedLimitKmh: null,
+      suspicionPct: null,
+      stageElapsed: 0,
+      checkpointIndex: 0,
+      targetPoint: null,
+      targetVehicleId: null,
+      waveIndex: 0,
+    };
+
+    this.phase = 'playing';
+    this.onPhaseChange('playing');
+    this.beginCutscene(spec.introCutscene, spec, false);
+  }
+
+  private getMissionStageTotal(id: StoryMissionId): number {
+    if (id === 'm6_eastern_freeway' || id === 'm11_nariman_finale') return 3;
+    if (
+      id === 'm1_rain_over_worli' ||
+      id === 'm2_ghost_in_lanes' ||
+      id === 'm3_kaali_peeli' ||
+      id === 'm5_dabbawala_drop' ||
+      id === 'm8_shakti_mills' ||
+      id === 'm9_port_lockdown' ||
+      id === 'post_courier_contract'
+    ) {
+      return 2;
+    }
+    return 1;
+  }
+
+  private getStoryActorOffsets(chars: StoryCharacterId[]): { charId: StoryCharacterId; dx: number; dz: number; yaw: number }[] {
+    if (chars.length <= 1) {
+      return [{ charId: chars[0] ?? 'rony', dx: 0, dz: 0, yaw: 0 }];
+    }
+    if (chars.length === 2) {
+      return [
+        { charId: chars[0], dx: -0.95, dz: 0, yaw: 0.42 },
+        { charId: chars[1], dx: 0.95, dz: 0.15, yaw: -0.42 },
+      ];
+    }
+    return chars.slice(0, 3).map((c, idx) => ({
+      charId: c,
+      dx: (idx - 1) * 1.25,
+      dz: idx === 1 ? -0.35 : 0.2,
+      yaw: idx === 0 ? 0.35 : idx === 2 ? -0.35 : 0,
+    }));
+  }
+
+  private beginCutscene(spec: StoryCutsceneSpec, mission: StoryMissionSpec, isOutro: boolean): void {
+    this.clearCutsceneActors();
+    this.clearAllInputs();
+    this.activeShop = null;
+    this.mapOpen = false;
+    this.storeOpen = false;
+    this.audio.stopSpeech();
+    this.audio.updateEngine(false, 0);
+    this.audio.updateSiren(0, this.elapsed);
+    this.applyLightingPreset(spec.lighting);
+    if (document.pointerLockElement === this.renderer.domElement) {
+      document.exitPointerLock();
+    }
+
+    this.playerVisuals.root.visible = false;
+
+    const actorsGroup = new THREE.Group();
+    const uniqueChars: StoryCharacterId[] = [];
+    for (const f of spec.frames) {
+      if (!uniqueChars.includes(f.characterId)) {
+        uniqueChars.push(f.characterId);
+      }
+    }
+    if (uniqueChars.length === 0) uniqueChars.push('rony');
+
+    const placements = this.getStoryActorOffsets(uniqueChars);
+    const cosY = Math.cos(spec.anchor.yaw);
+    const sinY = Math.sin(spec.anchor.yaw);
+
+    const actors = placements.map((p) => {
+      const visuals = buildCharacterModel('pedestrian', this.textures, undefined, this.isSoftwareGl, false, p.charId);
+      const wx = spec.anchor.x + p.dx * cosY + p.dz * sinY;
+      const wz = spec.anchor.z - p.dx * sinY + p.dz * cosY;
+      const wy = this.getBeachFloorY(wx, wz) ?? 0;
+      const worldYaw = spec.anchor.yaw + p.yaw;
+      visuals.root.position.set(wx, wy, wz);
+      visuals.root.rotation.y = worldYaw;
+      actorsGroup.add(visuals.root);
+      return {
+        charId: p.charId,
+        visuals,
+        baseX: wx,
+        baseZ: wz,
+        baseYaw: worldYaw,
+      };
+    });
+
+    this.scene.add(actorsGroup);
+    this.storyCutscene = {
+      spec,
+      mission,
+      isOutro,
+      frameIndex: 0,
+      frameElapsed: 0,
+      actorsGroup,
+      actors,
+    };
+
+    const firstFrame = spec.frames[0];
+    if (firstFrame) {
+      this.audio.speakNpcLine(firstFrame.line, 'pedestrian', firstFrame.characterId === 'meera' || firstFrame.characterId === 'nair' ? 1.12 : 0.94, true);
+    }
+    this.pushHudSnapshot();
+  }
+
+  private stepCutscene(dt: number): void {
+    const cs = this.storyCutscene;
+    if (!cs) return;
+    cs.frameElapsed += dt;
+    const frame = cs.spec.frames[cs.frameIndex] ?? cs.spec.frames[0];
+    if (!frame) return;
+
+    const focusActor = cs.actors.find((a) => a.charId === frame.characterId) ?? cs.actors[0];
+    const ax = focusActor ? focusActor.baseX : cs.spec.anchor.x;
+    const az = focusActor ? focusActor.baseZ : cs.spec.anchor.z;
+
+    const drift = Math.sin(cs.frameElapsed * 0.45) * 0.25;
+    const targetCamX = ax + frame.cameraOffset[0] + drift;
+    const targetCamY = frame.cameraOffset[1];
+    const targetCamZ = az + frame.cameraOffset[2];
+    const targetLookX = ax + frame.lookOffset[0];
+    const targetLookY = frame.lookOffset[1];
+    const targetLookZ = az + frame.lookOffset[2];
+
+    const lerpAmt = 1 - Math.exp(-5.5 * dt);
+    this.camPos.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), lerpAmt);
+    this.camLook.lerp(new THREE.Vector3(targetLookX, targetLookY, targetLookZ), lerpAmt);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+
+    for (const actor of cs.actors) {
+      const speaking = actor.charId === frame.characterId;
+      const bob = Math.sin(this.elapsed * 2.2 + actor.baseX) * 0.015;
+      actor.visuals.torso.scale.y = 1 + bob;
+      actor.visuals.leftArmPivot.rotation.x = speaking ? -0.35 + Math.sin(this.elapsed * 4.8) * 0.14 : -0.06;
+      actor.visuals.rightArmPivot.rotation.x = speaking ? -0.68 + Math.cos(this.elapsed * 5.6) * 0.2 : -0.06;
+      actor.visuals.leftForearmPivot.rotation.x = speaking ? -0.58 : -0.18;
+      actor.visuals.rightForearmPivot.rotation.x = speaking ? -0.75 + Math.sin(this.elapsed * 5.6) * 0.18 : -0.18;
+      actor.visuals.head.rotation.y = speaking ? Math.sin(this.elapsed * 1.9) * 0.12 : 0;
+    }
+
+    this.skyDome.position.copy(this.camera.position);
+    this.stepRain(dt, ax, az);
+    this.stepDustClouds(dt, ax, az);
+    this.updateDynamicStreetAndVehicleLights(ax, az);
+  }
+
+  public advanceCutscene(): void {
+    const cs = this.storyCutscene;
+    if (!cs) return;
+    this.audio.stopSpeech();
+    if (cs.frameIndex + 1 < cs.spec.frames.length) {
+      cs.frameIndex++;
+      cs.frameElapsed = 0;
+      const f = cs.spec.frames[cs.frameIndex];
+      if (f) {
+        this.audio.speakNpcLine(f.line, 'pedestrian', f.characterId === 'meera' || f.characterId === 'nair' ? 1.12 : 0.94, true);
+      }
+      this.pushHudSnapshot();
+      return;
+    }
+    this.finishCutscene();
+  }
+
+  public skipCutscene(): void {
+    if (!this.storyCutscene) return;
+    this.audio.stopSpeech();
+    this.finishCutscene();
+  }
+
+  private finishCutscene(): void {
+    const cs = this.storyCutscene;
+    if (!cs) return;
+    const { mission, isOutro } = cs;
+    this.clearCutsceneActors();
+    this.storyCutscene = null;
+    this.playerVisuals.root.visible = true;
+
+    if (isOutro) {
+      this.finalizeMissionRewards(mission);
+    } else {
+      this.launchMissionGameplay(mission);
+    }
+  }
+
+  private launchMissionGameplay(spec: StoryMissionSpec): void {
+    this.clearStoryEntities();
+    this.applyLightingPreset(spec.lighting);
+
+    const safeStart = this.resolveCircleWorldCollision(spec.startPos.x, spec.startPos.z, 0.7, true, 0, true);
+    this.playerX = safeStart.x;
+    this.playerZ = safeStart.z;
+    this.playerY = this.getDockFloorY(safeStart.x, safeStart.z) ?? this.getBeachFloorY(safeStart.x, safeStart.z) ?? 0;
+    this.playerVx = 0;
+    this.playerVy = 0;
+    this.playerVz = 0;
+    this.playerYaw = spec.startPos.yaw;
+    this.camYaw = spec.startPos.yaw;
+    this.camPitch = 0.24;
+    this.health = this.maxHealth;
+    this.armor = Math.max(this.armor, this.vipUnlocked ? 100 : 75);
+    this.stamina = this.maxStamina;
+    this.wantedLevel = 0;
+    this.wantedHeat = 0;
+
+    if (spec.recommendedWeapon) {
+      this.activeWeapon = spec.recommendedWeapon;
+      this.inventory[spec.recommendedWeapon].reserve = Math.max(
+        this.inventory[spec.recommendedWeapon].reserve,
+        spec.recommendedWeapon === 'rpg' ? 8 : 180,
+      );
+      this.syncPlayerWeaponVisual();
+    }
+
+    if (spec.startVehicle) {
+      const veh = this.spawnVehicle(spec.startVehicle, safeStart.x, safeStart.z, spec.startPos.yaw, 'none');
+      veh.isStoryTarget = false;
+      this.activeVehicle = veh;
+      if (veh.kind === 'bullet') {
+        this.syncMotorcycleRider(1, true);
+      } else {
+        this.playerVisuals.root.visible = false;
+      }
+    }
+
+    const st = this.storyMission;
+    if (!st) return;
+    st.stageIndex = 0;
+    st.stageElapsed = 0;
+    st.checkpointIndex = 0;
+    st.waveIndex = 0;
+
+    switch (spec.id) {
+      case 'm1_rain_over_worli': {
+        st.objectiveText = 'Drive onto the Bandra–Worli Sea Link';
+        st.timerSec = 80;
+        st.targetPoint = { x: -20, z: 108, radius: 11 };
+        this.spawnVehicle('suv', 18, 108, -Math.PI * 0.5, 'none');
+        this.spawnVehicle('suv', 44, 108, -Math.PI * 0.5, 'none');
+        this.spawnNpc('pedestrian', 18, 102, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', 44, 102, undefined, false, 'mercenary', true);
+        break;
+      }
+      case 'm2_ghost_in_lanes': {
+        st.objectiveText = 'Slip past patrols into Dharavi Lanes';
+        st.timerSec = 95;
+        st.targetPoint = { x: -55, z: -55, radius: 9 };
+        this.spawnNpc('police', -22, -26);
+        this.spawnNpc('police', -36, -34);
+        break;
+      }
+      case 'm3_kaali_peeli': {
+        st.objectiveText = 'Drive smoothly (<= 58 km/h) while Meera clones the phone';
+        st.speedLimitKmh = 58;
+        st.suspicionPct = 0;
+        st.progressPct = 0;
+        st.targetPoint = { x: -30, z: 30, radius: 10 };
+        break;
+      }
+      case 'm4_linking_road': {
+        st.objectiveText = 'Pass Bandra Checkpoint 1 / 6';
+        st.timerSec = 100;
+        st.progressPct = 0;
+        st.targetPoint = { x: -30, z: -30, radius: 11 };
+        break;
+      }
+      case 'm5_dabbawala_drop': {
+        st.objectiveText = 'Deliver tiffin hardware through Dadar checkpoint 1 / 2';
+        st.timerSec = 90;
+        st.targetPoint = { x: -30, z: -28, radius: 10 };
+        this.spawnNpc('pedestrian', 26, -24, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', 32, -20, undefined, false, 'mercenary', true);
+        break;
+      }
+      case 'm6_eastern_freeway': {
+        st.objectiveText = 'Intercept Rathore’s armored payroll convoy';
+        st.targetPoint = { x: -28, z: 58, radius: 13 };
+        const convoy = this.spawnVehicle('suv', -28, 58, Math.PI * 0.5, 'none');
+        convoy.isStoryTarget = true;
+        convoy.hp = 240;
+        st.targetVehicleId = convoy.id;
+        this.spawnNpc('pedestrian', -33, 55, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', -23, 55, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', -28, 63, undefined, false, 'mercenary', true);
+        break;
+      }
+      case 'm7_signal_lost': {
+        st.objectiveText = 'Destroy all 3 Lower Parel signal relays (0 / 3)';
+        st.timerSec = 125;
+        st.progressPct = 0;
+        this.spawnStoryProp('relay', -58, -22);
+        this.spawnStoryProp('relay', -26, -48);
+        this.spawnStoryProp('relay', -84, -46);
+        this.spawnNpc('pedestrian', -55, -26, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', -24, -52, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', -80, -48, undefined, false, 'mercenary', true);
+        st.targetPoint = { x: -58, z: -22, radius: 9 };
+        break;
+      }
+      case 'm8_shakti_mills': {
+        st.objectiveText = 'Eliminate Rathore’s tactical ambush squad (0 / 6)';
+        st.progressPct = 0;
+        st.targetPoint = { x: -56, z: -56, radius: 14 };
+        const offsets = [
+          [-16, -12],
+          [16, -12],
+          [-14, 14],
+          [15, 13],
+          [0, -18],
+          [0, 18],
+        ];
+        for (const [dx, dz] of offsets) {
+          this.spawnNpc('pedestrian', -56 + dx, -56 + dz, undefined, false, 'mercenary', true);
+        }
+        this.spawnVehicle('bullet', -72, -40, Math.PI, 'none');
+        break;
+      }
+      case 'm9_port_lockdown': {
+        st.objectiveText = 'Destroy 3 contraband fuel depots at Mazgaon Docks (0 / 3)';
+        st.progressPct = 0;
+        this.spawnStoryProp('fuel', 44, 96);
+        this.spawnStoryProp('fuel', 64, 102);
+        this.spawnStoryProp('fuel', 56, 86);
+        this.spawnNpc('pedestrian', 48, 92, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', 60, 96, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', 52, 82, undefined, false, 'mercenary', true);
+        this.spawnVehicle('boat', 55, 128, 0, 'none');
+        st.targetPoint = { x: 44, z: 96, radius: 9 };
+        break;
+      }
+      case 'm10_eye_of_storm': {
+        st.objectiveText = 'Defend Worli relay station while Meera uploads expose (0%)';
+        st.progressPct = 0;
+        st.targetPoint = { x: -88, z: 60, radius: 14 };
+        this.spawnNpc('pedestrian', -74, 54, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', -72, 66, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', -88, 44, undefined, false, 'mercenary', true);
+        break;
+      }
+      case 'm11_nariman_finale': {
+        st.objectiveText = 'Phase 1 · Clear Rathore’s Nariman Point guards (0 / 5)';
+        st.progressPct = 0;
+        st.targetPoint = { x: 82, z: 82, radius: 14 };
+        const guardPts = [
+          [72, 76],
+          [92, 76],
+          [74, 90],
+          [90, 90],
+          [82, 68],
+        ];
+        for (const [gx, gz] of guardPts) {
+          this.spawnNpc('pedestrian', gx, gz, undefined, false, 'mercenary', true);
+        }
+        this.spawnVehicle('boat', 59.4, 130, 0, 'none');
+        break;
+      }
+      case 'post_sealink_trial': {
+        st.objectiveText = 'Sea Link Time Trial · Checkpoint 1 / 5';
+        st.timerSec = 70;
+        st.progressPct = 0;
+        st.targetPoint = { x: -35, z: 108, radius: 11 };
+        break;
+      }
+      case 'post_turf_defense': {
+        st.objectiveText = 'Clear Syndicate Enforcers around Bazaar Chowk (0 / 6)';
+        st.progressPct = 0;
+        st.targetPoint = { x: 0, z: 0, radius: 16 };
+        const pts = [
+          [-18, -14],
+          [18, -14],
+          [-20, 14],
+          [20, 14],
+          [0, -22],
+          [0, 22],
+        ];
+        for (const [ex, ez] of pts) {
+          this.spawnNpc('pedestrian', ex, ez, undefined, false, 'mercenary', true);
+        }
+        break;
+      }
+      case 'post_courier_contract': {
+        st.objectiveText = 'Pick up express press drive at Marine Drive';
+        st.timerSec = 95;
+        st.targetPoint = { x: 10, z: 108, radius: 10 };
+        break;
+      }
+    }
+
+    this.syncStoryBeacon(st.targetPoint);
+    this.camPos.set(
+      this.playerX - Math.sin(this.camYaw) * 6,
+      this.playerY + 3.5,
+      this.playerZ - Math.cos(this.camYaw) * 6,
+    );
+    this.camLook.set(this.playerX, this.playerY + 1.4, this.playerZ);
+    this.pushHudSnapshot();
+  }
+
+  private stepStoryMission(dt: number): void {
+    const st = this.storyMission;
+    if (!st || this.storyCutscene || this.storyResult || this.phase !== 'playing') return;
+
+    st.stageElapsed += dt;
+    if (st.timerSec !== null) {
+      st.timerSec -= dt;
+      if (st.timerSec <= 0) {
+        st.timerSec = 0;
+        this.failStoryMission('Time ran out before you could complete the objective.');
+        return;
+      }
+    }
+
+    const px = this.activeVehicle ? this.activeVehicle.x : this.playerX;
+    const pz = this.activeVehicle ? this.activeVehicle.z : this.playerZ;
+    const speedKmh = this.activeVehicle
+      ? Math.round(Math.hypot(this.activeVehicle.vx, this.activeVehicle.vz) * 3.6)
+      : Math.round(Math.hypot(this.playerVx, this.playerVz) * 3.6);
+
+    const aliveHostiles = this.npcs.filter((n) => n.alive && n.isStoryHostile).length;
+
+    switch (st.spec.id) {
+      case 'm1_rain_over_worli': {
+        if (st.stageIndex === 0 && st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          st.stageIndex = 1;
+          st.objectiveText = 'Break through the ambush and reach Ballard Estate';
+          st.targetPoint = { x: 82, z: 30, radius: 11 };
+          this.audio.playPickup();
+        } else if (st.stageIndex === 1 && st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'm2_ghost_in_lanes': {
+        if (st.stageIndex === 0 && st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          st.stageIndex = 1;
+          st.objectiveText = 'Reach Meera Deshmukh’s print shop in Dharavi';
+          st.targetPoint = { x: -82, z: -72, radius: 9 };
+          this.audio.playPickup();
+        } else if (st.stageIndex === 1 && st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'm3_kaali_peeli': {
+        if (st.stageIndex === 0) {
+          const checkpoints = [
+            { x: -30, z: 30, radius: 10 },
+            { x: 0, z: -30, radius: 10 },
+            { x: 30, z: -30, radius: 10 },
+          ];
+          if (st.speedLimitKmh && speedKmh > st.speedLimitKmh) {
+            st.suspicionPct = Math.min(100, (st.suspicionPct ?? 0) + dt * 26);
+          } else {
+            st.suspicionPct = Math.max(0, (st.suspicionPct ?? 0) - dt * 11);
+          }
+          if ((st.suspicionPct ?? 0) >= 100) {
+            this.failStoryMission('Driving too fast blew your Kaali-Peeli cover!');
+            return;
+          }
+          if (this.activeVehicle?.kind === 'taxi' && speedKmh >= 8 && speedKmh <= 58) {
+            st.progressPct = Math.min(99, (st.progressPct ?? 0) + dt * 5.2);
+          }
+          const cp = checkpoints[st.checkpointIndex];
+          if (cp && Math.hypot(px - cp.x, pz - cp.z) <= cp.radius) {
+            st.checkpointIndex++;
+            st.progressPct = Math.min(100, Math.max(st.progressPct ?? 0, Math.round((st.checkpointIndex / checkpoints.length) * 100)));
+            this.audio.playPickup();
+            if (st.checkpointIndex >= checkpoints.length) {
+              st.stageIndex = 1;
+              st.speedLimitKmh = null;
+              st.suspicionPct = null;
+              st.progressPct = null;
+              st.objectiveText = 'Phone cloned! Lose Rathore’s tails and reach Fort side street';
+              st.targetPoint = { x: -30, z: 30, radius: 10 };
+              st.timerSec = 65;
+              this.spawnNpc('pedestrian', 18, -18, undefined, false, 'mercenary', true);
+              this.spawnNpc('pedestrian', -12, 8, undefined, false, 'mercenary', true);
+            } else {
+              st.targetPoint = checkpoints[st.checkpointIndex];
+            }
+          }
+        } else if (st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'm4_linking_road': {
+        const racePts = [
+          { x: -30, z: -30, radius: 11 },
+          { x: 30, z: -30, radius: 11 },
+          { x: 82, z: 0, radius: 11 },
+          { x: 30, z: 58, radius: 11 },
+          { x: -30, z: 58, radius: 11 },
+          { x: -30, z: 90, radius: 11 },
+        ];
+        const cp = racePts[st.checkpointIndex];
+        if (cp && Math.hypot(px - cp.x, pz - cp.z) <= cp.radius) {
+          st.checkpointIndex++;
+          st.progressPct = Math.round((st.checkpointIndex / racePts.length) * 100);
+          this.audio.playPickup();
+          if (st.checkpointIndex >= racePts.length) {
+            this.completeStoryMission();
+            return;
+          }
+          st.objectiveText = `Pass Bandra Checkpoint ${st.checkpointIndex + 1} / ${racePts.length}`;
+          st.targetPoint = racePts[st.checkpointIndex];
+        }
+        break;
+      }
+      case 'm5_dabbawala_drop': {
+        if (st.stageIndex === 0) {
+          const pts = [
+            { x: -30, z: -28, radius: 10 },
+            { x: 28, z: -28, radius: 10 },
+          ];
+          const cp = pts[st.checkpointIndex];
+          if (cp && Math.hypot(px - cp.x, pz - cp.z) <= cp.radius) {
+            st.checkpointIndex++;
+            this.audio.playPickup();
+            if (st.checkpointIndex >= pts.length) {
+              st.stageIndex = 1;
+              st.objectiveText = 'Deliver steel tiffin hardware to Fort Heritage Precinct';
+              st.targetPoint = { x: 82, z: 48, radius: 10 };
+            } else {
+              st.objectiveText = 'Deliver tiffin hardware through Dadar checkpoint 2 / 2';
+              st.targetPoint = pts[st.checkpointIndex];
+            }
+          }
+        } else if (st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'm6_eastern_freeway': {
+        if (st.stageIndex === 0) {
+          if (st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+            st.stageIndex = 1;
+            st.objectiveText = `Eliminate convoy escorts (${3 - aliveHostiles} / 3)`;
+            this.audio.playPickup();
+          }
+        } else if (st.stageIndex === 1) {
+          st.objectiveText = `Eliminate convoy escorts (${Math.max(0, 3 - aliveHostiles)} / 3)`;
+          if (aliveHostiles === 0) {
+            st.stageIndex = 2;
+            st.objectiveText = 'Haul the payroll to Sewri Warehouse Yard & evade 3★ alert';
+            st.targetPoint = { x: 82, z: -30, radius: 11 };
+            this.wantedLevel = 3;
+            this.wantedHeat = 220;
+            this.wantedDecayTimer = BombayGameEngine.WANTED_COOLDOWN_SEC;
+            this.audio.playPickup();
+          }
+        } else if (st.stageIndex === 2 && st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.wantedLevel = 0;
+          this.wantedHeat = 0;
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'm7_signal_lost': {
+        const remaining = this.storyProps.filter((p) => !p.destroyed);
+        const doneCount = 3 - remaining.length;
+        st.progressPct = Math.round((doneCount / 3) * 100);
+        st.objectiveText = `Destroy all 3 Lower Parel signal relays (${doneCount} / 3)`;
+        if (remaining.length === 0) {
+          this.completeStoryMission();
+          return;
+        }
+        st.targetPoint = { x: remaining[0].x, z: remaining[0].z, radius: 9 };
+        break;
+      }
+      case 'm8_shakti_mills': {
+        if (st.stageIndex === 0) {
+          const cleared = Math.max(0, 6 - aliveHostiles);
+          st.progressPct = Math.round((cleared / 6) * 100);
+          st.objectiveText = `Eliminate Rathore’s tactical ambush squad (${cleared} / 6)`;
+          if (aliveHostiles === 0) {
+            st.stageIndex = 1;
+            st.progressPct = null;
+            st.timerSec = 65;
+            st.objectiveText = 'Break out on the getaway bike through the drainage exit';
+            st.targetPoint = { x: -90, z: 0, radius: 10 };
+            this.audio.playPickup();
+          }
+        } else if (st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'm9_port_lockdown': {
+        if (st.stageIndex === 0) {
+          const remaining = this.storyProps.filter((p) => !p.destroyed);
+          const doneCount = 3 - remaining.length;
+          st.progressPct = Math.round((doneCount / 3) * 100);
+          st.objectiveText = `Destroy contraband fuel depots at Mazgaon Docks (${doneCount} / 3)`;
+          if (remaining.length === 0) {
+            st.stageIndex = 1;
+            st.progressPct = null;
+            st.objectiveText = 'Board the harbor speedboat and escape into Mumbai Harbor';
+            st.targetPoint = { x: 15, z: 168, radius: 16 };
+            this.audio.playPickup();
+          } else {
+            st.targetPoint = { x: remaining[0].x, z: remaining[0].z, radius: 9 };
+          }
+        } else if (st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'm10_eye_of_storm': {
+        const nearTower = Math.hypot(px - -88, pz - 60) <= 36;
+        if (nearTower) {
+          st.progressPct = Math.min(100, (st.progressPct ?? 0) + dt * 2.1);
+        }
+        const pct = Math.round(st.progressPct ?? 0);
+        st.objectiveText = nearTower
+          ? `Defend Worli relay station while Meera uploads expose (${pct}%)`
+          : `Return to Worli relay station to keep upload alive (${pct}%)`;
+        if (st.waveIndex === 0 && pct >= 48) {
+          st.waveIndex = 1;
+          this.spawnNpc('pedestrian', -72, 58, undefined, false, 'mercenary', true);
+          this.spawnNpc('pedestrian', -88, 42, undefined, false, 'mercenary', true);
+          this.spawnNpc('pedestrian', -74, 72, undefined, false, 'mercenary', true);
+        }
+        if (pct >= 100) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'm11_nariman_finale': {
+        if (st.stageIndex === 0) {
+          const cleared = Math.max(0, 5 - aliveHostiles);
+          st.progressPct = Math.round((cleared / 5) * 100);
+          st.objectiveText = `Phase 1 · Clear Rathore’s Nariman Point guards (${cleared} / 5)`;
+          if (aliveHostiles === 0) {
+            st.stageIndex = 1;
+            st.progressPct = null;
+            st.objectiveText = 'Phase 2 · Board the harbor speedboat and reach Rathore’s yacht';
+            st.targetPoint = { x: -10, z: 168, radius: 16 };
+            this.audio.playPickup();
+          }
+        } else if (st.stageIndex === 1) {
+          if (st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+            st.stageIndex = 2;
+            st.objectiveText = 'Phase 3 · Dawn on the Sea Link: Force Rathore’s armored SUV into Inspector Nair’s blockade';
+            this.applyLightingPreset('noon');
+            const playerCar = this.spawnVehicle('taxi', -95, 108, Math.PI * 0.5, 'none');
+            this.activeVehicle = playerCar;
+            this.playerVisuals.root.visible = false;
+            this.playerX = playerCar.x;
+            this.playerZ = playerCar.z;
+            this.playerY = 0;
+
+            const rathoreSuv = this.spawnVehicle('suv', -60, 108, Math.PI * 0.5, 'none');
+            rathoreSuv.isStoryTarget = true;
+            rathoreSuv.hp = 260;
+            st.targetVehicleId = rathoreSuv.id;
+
+            this.spawnVehicle('police', 78, 105, -Math.PI * 0.5, 'none');
+            this.spawnVehicle('police', 78, 111, -Math.PI * 0.5, 'none');
+            st.targetPoint = { x: 70, z: 108, radius: 14 };
+            this.audio.playPickup();
+          }
+        } else if (st.stageIndex === 2) {
+          const rathoreSuv = this.vehicles.find((v) => v.id === st.targetVehicleId);
+          if (rathoreSuv && !rathoreSuv.destroyed) {
+            if (rathoreSuv.x < 68) {
+              rathoreSuv.vx = 13.5;
+              rathoreSuv.vz = THREE.MathUtils.clamp((108 - rathoreSuv.z) * 1.5, -4, 4);
+              rathoreSuv.x += rathoreSuv.vx * dt;
+              rathoreSuv.z += rathoreSuv.vz * dt;
+              rathoreSuv.yaw = Math.PI * 0.5;
+              rathoreSuv.visuals.root.position.set(rathoreSuv.x, rathoreSuv.y, rathoreSuv.z);
+              rathoreSuv.visuals.root.rotation.y = rathoreSuv.yaw;
+            }
+            const distToRathore = Math.hypot(px - rathoreSuv.x, pz - rathoreSuv.z);
+            const atBlockade = Math.hypot(px - 70, pz - 108) <= 14;
+            if (rathoreSuv.hp < rathoreSuv.cfg.maxHp * 0.45 || (atBlockade && distToRathore < 24)) {
+              this.completeStoryMission();
+              return;
+            }
+          } else if (st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+            this.completeStoryMission();
+            return;
+          }
+        }
+        break;
+      }
+      case 'post_sealink_trial': {
+        const trialPts = [
+          { x: -35, z: 108, radius: 11 },
+          { x: 20, z: 108, radius: 11 },
+          { x: 75, z: 108, radius: 11 },
+          { x: 92, z: 65, radius: 11 },
+          { x: 90, z: 108, radius: 11 },
+        ];
+        const cp = trialPts[st.checkpointIndex];
+        if (cp && Math.hypot(px - cp.x, pz - cp.z) <= cp.radius) {
+          st.checkpointIndex++;
+          st.progressPct = Math.round((st.checkpointIndex / trialPts.length) * 100);
+          this.audio.playPickup();
+          if (st.checkpointIndex >= trialPts.length) {
+            this.completeStoryMission();
+            return;
+          }
+          st.objectiveText = `Sea Link Time Trial · Checkpoint ${st.checkpointIndex + 1} / ${trialPts.length}`;
+          st.targetPoint = trialPts[st.checkpointIndex];
+        }
+        break;
+      }
+      case 'post_turf_defense': {
+        const cleared = Math.max(0, 6 - aliveHostiles);
+        st.progressPct = Math.round((cleared / 6) * 100);
+        st.objectiveText = `Clear Syndicate Enforcers around Bazaar Chowk (${cleared} / 6)`;
+        if (aliveHostiles === 0) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'post_courier_contract': {
+        if (st.stageIndex === 0 && st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          st.stageIndex = 1;
+          st.objectiveText = 'Deliver press drive to CSMIA Mumbai Airport Cargo Gate';
+          st.targetPoint = { x: 146, z: 0, radius: 13 };
+          this.audio.playPickup();
+        } else if (st.stageIndex === 1 && st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+    }
+
+    this.syncStoryBeacon(st.targetPoint);
+  }
+
+  private completeStoryMission(): void {
+    const st = this.storyMission;
+    if (!st) return;
+    const spec = st.spec;
+    this.clearStoryEntities();
+    this.storyMission = null;
+    this.beginCutscene(spec.outroCutscene, spec, true);
+  }
+
+  private finalizeMissionRewards(spec: StoryMissionSpec): void {
+    this.money += spec.rewardCash;
+    this.bharatCoins += spec.rewardCoins;
+    this.persistStore();
+
+    if (!this.completedMissionIds.includes(spec.id)) {
+      this.completedMissionIds = [...this.completedMissionIds, spec.id];
+    }
+    if (spec.id === 'm11_nariman_finale') {
+      this.campaignCompleted = true;
+    }
+    saveStoryProgress({
+      completedMissionIds: this.completedMissionIds,
+      campaignCompleted: this.campaignCompleted,
+    });
+
+    this.storyResult = {
+      status: 'completed',
+      missionId: spec.id,
+      title: `${spec.title} Completed`,
+      subtitle:
+        spec.id === 'm11_nariman_finale'
+          ? 'Rathore is in Crime Branch custody and post-game Mumbai contracts are unlocked!'
+          : `${spec.actLabel} · Payout credited to your Mumbai wallet.`,
+      rewardCash: spec.rewardCash,
+      rewardCoins: spec.rewardCoins,
+    };
+    this.clearAllInputs();
+    this.audio.playPickup();
+    this.pushHudSnapshot();
+  }
+
+  private failStoryMission(reason: string): void {
+    const st = this.storyMission;
+    if (!st) return;
+    const spec = st.spec;
+    this.clearStoryEntities();
+    this.storyMission = null;
+    this.storyResult = {
+      status: 'failed',
+      missionId: spec.id,
+      title: `${spec.title} Failed`,
+      subtitle: reason,
+      rewardCash: 0,
+      rewardCoins: 0,
+    };
+    this.clearAllInputs();
+    this.audio.updateEngine(false, 0);
+    this.audio.updateSiren(0, this.elapsed);
+    this.pushHudSnapshot();
+  }
+
+  public retryStoryMission(): void {
+    const targetId = this.storyResult?.missionId ?? this.storyMission?.spec.id;
+    this.storyResult = null;
+    if (targetId) {
+      this.startStoryMission(targetId);
+    }
+  }
+
+  public continueNextStoryMission(): void {
+    const currentId = this.storyResult?.missionId;
+    this.storyResult = null;
+    if (!currentId) {
+      this.exitStoryMode();
+      return;
+    }
+    const idx = STORY_MISSIONS.findIndex((m) => m.id === currentId);
+    const next = idx >= 0 && idx + 1 < STORY_MISSIONS.length ? STORY_MISSIONS[idx + 1] : null;
+    if (next) {
+      this.startStoryMission(next.id);
+    } else {
+      this.exitStoryMode();
+    }
+  }
+
+  public dismissMissionResult(): void {
+    this.storyResult = null;
+    this.clearAllInputs();
+    this.pushHudSnapshot();
+  }
+
+  public exitStoryMode(): void {
+    this.clearStoryEntities();
+    this.storyMission = null;
+    this.storyCutscene = null;
+    this.storyResult = null;
+    this.playerVisuals.root.visible = !this.activeVehicle || this.activeVehicle.kind === 'bullet';
+    this.pushHudSnapshot();
+  }
+
+  private spawnStoryProp(kind: 'relay' | 'fuel', x: number, z: number): void {
+    const safe = this.resolveCircleWorldCollision(x, z, 1.1, false, 0, false);
+    const g = new THREE.Group();
+    if (kind === 'relay') {
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.48, 0.65, 2.2, 10),
+        new THREE.MeshStandardMaterial({ color: 0x2a313b, roughness: 0.45, metalness: 0.6 }),
+      );
+      base.position.y = 1.1;
+      const dish = new THREE.Mesh(
+        new THREE.SphereGeometry(0.45, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.8 }),
+      );
+      dish.position.y = 2.45;
+      g.add(base, dish);
+    } else {
+      const tank = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.85, 0.85, 2.1, 12),
+        new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.42, metalness: 0.35 }),
+      );
+      tank.position.y = 1.05;
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.88, 0.88, 0.3, 12),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 0.35 }),
+      );
+      band.position.y = 1.15;
+      g.add(tank, band);
+    }
+    g.position.set(safe.x, 0, safe.z);
+    this.scene.add(g);
+    this.storyProps.push({
+      id: this.nextEntityId++,
+      kind,
+      x: safe.x,
+      y: 0,
+      z: safe.z,
+      hp: 90,
+      maxHp: 90,
+      radius: 1.05,
+      mesh: g,
+      destroyed: false,
+    });
+  }
+
+  private damageStoryProp(prop: (typeof this.storyProps)[number], dmg: number): void {
+    if (prop.destroyed) return;
+    prop.hp -= dmg;
+    this.hitMarkerAlpha = 0.85;
+    if (prop.hp <= 0) {
+      prop.destroyed = true;
+      prop.mesh.visible = false;
+      this.audio.playExplosion();
+      this.camShake = Math.min(0.85, this.camShake + 0.45);
+      this.spawnParticles(prop.x, prop.y + 1.1, prop.z, 20, 'fire');
+      this.spawnParticles(prop.x, prop.y + 1.4, prop.z, 14, 'smoke');
+    }
+  }
+
+  private syncStoryBeacon(target: { x: number; z: number; radius: number } | null): void {
+    if (!target) {
+      if (this.storyBeaconGroup) {
+        this.storyBeaconGroup.visible = false;
+      }
+      return;
+    }
+    if (!this.storyBeaconGroup) {
+      const grp = new THREE.Group();
+      const ringGeo = new THREE.RingGeometry(Math.max(1.5, target.radius * 0.45), Math.max(2.1, target.radius * 0.55), 32);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xfacc15,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.y = 0.14;
+
+      const beamGeo = new THREE.CylinderGeometry(0.45, 0.9, 32, 12, 1, true);
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.position.y = 16;
+
+      grp.add(ring, beam);
+      this.scene.add(grp);
+      this.storyBeaconGroup = grp;
+      this.storyBeaconRing = ring;
+      this.storyBeaconBeam = beam;
+    }
+    this.storyBeaconGroup.visible = true;
+    const by = this.getBeachFloorY(target.x, target.z) ?? 0;
+    this.storyBeaconGroup.position.set(target.x, by, target.z);
+    if (this.storyBeaconRing) {
+      const pulse = 1 + Math.sin(this.elapsed * 4.5) * 0.08;
+      this.storyBeaconRing.scale.set(pulse, 1, pulse);
+    }
+    if (this.storyBeaconBeam) {
+      this.storyBeaconBeam.rotation.y = this.elapsed * 1.2;
+    }
+  }
+
+  private clearCutsceneActors(): void {
+    if (!this.storyCutscene) return;
+    const grp = this.storyCutscene.actorsGroup;
+    for (const a of this.storyCutscene.actors) {
+      a.visuals.disposeMaterials();
+    }
+    grp.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
+        obj.geometry?.dispose();
+        const m = obj.material;
+        if (Array.isArray(m)) m.forEach((x) => x.dispose());
+        else m?.dispose();
+      }
+    });
+    this.scene.remove(grp);
+    this.storyCutscene = null;
+  }
+
+  private clearStoryEntities(): void {
+    this.clearCutsceneActors();
+    for (const prop of this.storyProps) {
+      prop.mesh.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry?.dispose();
+          const m = obj.material;
+          if (Array.isArray(m)) m.forEach((x) => x.dispose());
+          else m?.dispose();
+        }
+      });
+      this.scene.remove(prop.mesh);
+    }
+    this.storyProps = [];
+
+    for (let i = this.vehicles.length - 1; i >= 0; i--) {
+      const v = this.vehicles[i];
+      if (v.isStoryTarget && v !== this.activeVehicle) {
+        this.scene.remove(v.visuals.root);
+        this.vehicles.splice(i, 1);
+      }
+    }
+
+    for (let i = this.npcs.length - 1; i >= 0; i--) {
+      const n = this.npcs[i];
+      if (n.isStoryHostile) {
+        this.scene.remove(n.visuals.root);
+        n.visuals.disposeMaterials();
+        this.npcs.splice(i, 1);
+      }
+    }
+
+    if (this.storyBeaconGroup) {
+      this.storyBeaconGroup.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry?.dispose();
+          const m = obj.material;
+          if (Array.isArray(m)) m.forEach((x) => x.dispose());
+          else m?.dispose();
+        }
+      });
+      this.scene.remove(this.storyBeaconGroup);
+      this.storyBeaconGroup = null;
+      this.storyBeaconBeam = null;
+      this.storyBeaconRing = null;
+    }
+  }
+
+  private buildStoryHudState(): StoryHudState {
+    const cs = this.storyCutscene;
+    const activeFrame = cs ? cs.spec.frames[cs.frameIndex] : null;
+    return {
+      storyModeActive: Boolean(this.storyMission || cs || this.storyResult),
+      activeMissionId: this.storyMission?.spec.id ?? cs?.mission.id ?? null,
+      missionTitle: this.storyMission?.spec.title ?? cs?.mission.title ?? '',
+      missionActLabel: this.storyMission?.spec.actLabel ?? cs?.mission.actLabel ?? '',
+      objectiveText: this.storyMission?.objectiveText ?? '',
+      stageIndex: this.storyMission?.stageIndex ?? 0,
+      stageTotal: this.storyMission?.stageTotal ?? 1,
+      progressPct: this.storyMission?.progressPct ?? null,
+      timerSec: this.storyMission?.timerSec ?? null,
+      speedLimitKmh: this.storyMission?.speedLimitKmh ?? null,
+      suspicionPct: this.storyMission?.suspicionPct ?? null,
+      completedMissionIds: this.completedMissionIds,
+      campaignCompleted: this.campaignCompleted,
+      cutscene: cs && activeFrame
+        ? {
+            active: true,
+            slateTitle: cs.spec.slateTitle,
+            locationLabel: cs.spec.locationLabel,
+            speaker: activeFrame.speaker,
+            role: activeFrame.role,
+            characterId: activeFrame.characterId,
+            line: activeFrame.line,
+            frameIndex: cs.frameIndex,
+            frameTotal: cs.spec.frames.length,
+            isOutro: cs.isOutro,
+          }
+        : null,
+      missionResult: this.storyResult,
+    };
   }
 
   public dispose(): void {
@@ -6575,6 +8363,7 @@ export class BombayGameEngine {
     clearTimeout(this.frameId);
     this.unbindEvents();
     this.audio.dispose();
+    this.clearStoryEntities();
     for (const n of this.npcs) {
       n.visuals.disposeMaterials();
     }

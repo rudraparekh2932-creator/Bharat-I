@@ -10,6 +10,7 @@ import {
   RotateCw,
   ShoppingBag,
   Volume2,
+  Zap,
 } from 'lucide-react';
 import { HudSnapshot } from '../types/game';
 
@@ -19,6 +20,7 @@ interface TouchControlsProps {
   onVirtualDrive: (throttle: number, steerLeftPlus: number, handbrake: boolean) => void;
   onVirtualClimb: (climb: number) => void;
   onVirtualFire: (firing: boolean) => void;
+  onVirtualSprint: (sprinting: boolean) => void;
   onLookDelta: (dx: number, dy: number) => void;
   onToggleAim: () => void;
   onJump: () => void;
@@ -27,7 +29,7 @@ interface TouchControlsProps {
   onHorn: () => void;
 }
 
-type HoldAction = 'left' | 'right' | 'gas' | 'brake' | 'drift' | 'fire' | 'climbUp' | 'climbDown';
+type HoldAction = 'left' | 'right' | 'gas' | 'brake' | 'drift' | 'fire' | 'sprint' | 'climbUp' | 'climbDown';
 
 interface HeldPointerState {
   action: HoldAction;
@@ -44,6 +46,7 @@ export function TouchControls({
   onVirtualDrive,
   onVirtualClimb,
   onVirtualFire,
+  onVirtualSprint,
   onLookDelta,
   onToggleAim,
   onJump,
@@ -54,6 +57,7 @@ export function TouchControls({
   const [joyActive, setJoyActive] = useState(false);
   const [joyOrigin, setJoyOrigin] = useState<{ x: number; y: number } | null>(null);
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [sprintHeld, setSprintHeld] = useState(false);
 
   const joyPadRef = useRef<HTMLDivElement | null>(null);
   const joyTouchId = useRef<number | null>(null);
@@ -68,6 +72,7 @@ export function TouchControls({
     let brake = false;
     let drift = false;
     let fire = false;
+    let sprint = false;
     let climbUp = false;
     let climbDown = false;
 
@@ -78,6 +83,7 @@ export function TouchControls({
       else if (entry.action === 'brake') brake = true;
       else if (entry.action === 'drift') drift = true;
       else if (entry.action === 'fire') fire = true;
+      else if (entry.action === 'sprint') sprint = true;
       else if (entry.action === 'climbUp') climbUp = true;
       else if (entry.action === 'climbDown') climbDown = true;
     }
@@ -88,7 +94,9 @@ export function TouchControls({
     onVirtualDrive(throttle, steer, drift);
     onVirtualClimb(climb);
     onVirtualFire(fire);
-  }, [onVirtualDrive, onVirtualClimb, onVirtualFire]);
+    setSprintHeld(sprint);
+    onVirtualSprint(sprint);
+  }, [onVirtualDrive, onVirtualClimb, onVirtualFire, onVirtualSprint]);
 
   const updateJoystick = useCallback(
     (clientX: number, clientY: number) => {
@@ -138,10 +146,12 @@ export function TouchControls({
   const resetAllInputs = useCallback(() => {
     endJoystick();
     heldPointersRef.current.clear();
+    setSprintHeld(false);
     onVirtualDrive(0, 0, false);
     onVirtualClimb(0);
     onVirtualFire(false);
-  }, [endJoystick, onVirtualDrive, onVirtualClimb, onVirtualFire]);
+    onVirtualSprint(false);
+  }, [endJoystick, onVirtualDrive, onVirtualClimb, onVirtualFire, onVirtualSprint]);
 
   // Native non-passive TouchEvent listeners for the floating 360° joystick
   useEffect(() => {
@@ -384,17 +394,34 @@ export function TouchControls({
             </div>
 
             <div className="flex flex-col items-center gap-2">
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onJump();
-                }}
-                className="flex h-11 px-4 touch-none items-center justify-center rounded-full border border-white/20 bg-[#101215]/85 text-[11px] font-bold tracking-wider text-[#f3efe6] uppercase shadow-md active:bg-white/20"
-              >
-                JUMP
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onPointerDown={startHoldButton('sprint')}
+                  className={`flex h-11 px-3 touch-none items-center justify-center gap-1 rounded-full border text-[11px] font-extrabold tracking-wider uppercase shadow-md active:scale-95 ${
+                    sprintHeld || hud.isSprinting
+                      ? 'border-[#e6b347] bg-[#e6b347] text-[#101215]'
+                      : hud.staminaExhausted
+                        ? 'border-amber-500/40 bg-[#101215]/85 text-amber-400/60'
+                        : 'border-white/20 bg-[#101215]/85 text-[#e6b347]'
+                  }`}
+                  aria-label="Hold to Sprint"
+                >
+                  <Zap className="h-3.5 w-3.5 pointer-events-none" />
+                  SPRINT
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onJump();
+                  }}
+                  className="flex h-11 px-4 touch-none items-center justify-center rounded-full border border-white/20 bg-[#101215]/85 text-[11px] font-bold tracking-wider text-[#f3efe6] uppercase shadow-md active:bg-white/20"
+                >
+                  JUMP
+                </button>
+              </div>
               <button
                 type="button"
                 className="flex h-16 w-16 touch-none items-center justify-center rounded-full border-2 border-[#f4d27a] bg-[#d9483b]/90 text-xs font-black tracking-wider text-white uppercase shadow-xl active:scale-95"

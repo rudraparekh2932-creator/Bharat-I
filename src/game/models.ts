@@ -17,6 +17,16 @@ export interface VehicleVisuals {
   contactShadow: THREE.Mesh;
 }
 
+export type CharacterPreset =
+  | 'rony'
+  | 'meera'
+  | 'kabir'
+  | 'rathore'
+  | 'nair'
+  | 'mercenary'
+  | 'pedestrian'
+  | 'police';
+
 export interface CharacterVisuals {
   root: THREE.Group;
   torso: THREE.Mesh;
@@ -26,8 +36,12 @@ export interface CharacterVisuals {
   deliveryPack?: THREE.Group;
   leftArmPivot: THREE.Group;
   rightArmPivot: THREE.Group;
+  leftForearmPivot: THREE.Group;
+  rightForearmPivot: THREE.Group;
   leftLegPivot: THREE.Group;
   rightLegPivot: THREE.Group;
+  leftShinPivot: THREE.Group;
+  rightShinPivot: THREE.Group;
   weaponAnchor: THREE.Group;
   weaponMeshes: Record<WeaponId, THREE.Group>;
   contactShadow: THREE.Mesh;
@@ -69,8 +83,8 @@ interface ModelAssetPool {
   glassMat: THREE.MeshPhysicalMaterial;
   chromeMat: THREE.MeshStandardMaterial;
   trimMat: THREE.MeshStandardMaterial;
-  playerSkinMat: THREE.MeshStandardMaterial;
-  npcSkinMats: THREE.MeshStandardMaterial[];
+  playerSkinMat: THREE.MeshPhysicalMaterial;
+  npcSkinMats: THREE.MeshPhysicalMaterial[];
   hairMats: THREE.MeshStandardMaterial[];
   pantsMats: THREE.MeshStandardMaterial[];
   policePantsMat: THREE.MeshStandardMaterial;
@@ -86,6 +100,7 @@ interface ModelAssetPool {
   badgeGoldMat: THREE.MeshStandardMaterial;
   collarWhiteMat: THREE.MeshStandardMaterial;
   shoeMat: THREE.MeshStandardMaterial;
+  soleMat: THREE.MeshStandardMaterial;
   gunMetal: THREE.MeshStandardMaterial;
   woodMat: THREE.MeshStandardMaterial;
   trimPlasticMat: THREE.MeshStandardMaterial;
@@ -95,17 +110,20 @@ interface ModelAssetPool {
   rpgTubeMat: THREE.MeshStandardMaterial;
   rpgWarheadMat: THREE.MeshStandardMaterial;
   charGeos: {
-    torso: THREE.CapsuleGeometry;
+    torso: THREE.LatheGeometry;
     pelvis: THREE.CylinderGeometry;
     belt: THREE.CylinderGeometry;
     neck: THREE.CylinderGeometry;
     skull: THREE.SphereGeometry;
+    jaw: THREE.SphereGeometry;
+    ear: THREE.SphereGeometry;
     eyeWhite: THREE.SphereGeometry;
     eyeIris: THREE.SphereGeometry;
     brow: THREE.BoxGeometry;
-    nose: THREE.ConeGeometry;
-    mouth: THREE.BoxGeometry;
-    mustache: THREE.BoxGeometry;
+    noseBridge: THREE.BoxGeometry;
+    noseTip: THREE.SphereGeometry;
+    mouth: THREE.CapsuleGeometry;
+    mustache: THREE.CapsuleGeometry;
     beard: THREE.SphereGeometry;
     sunglassLens: THREE.BoxGeometry;
     sunglassBridge: THREE.BoxGeometry;
@@ -120,14 +138,23 @@ interface ModelAssetPool {
     hatCrown: THREE.CylinderGeometry;
     collarTrim: THREE.CylinderGeometry;
     kurtaSkirt: THREE.CylinderGeometry;
+    tiePlate: THREE.BoxGeometry;
+    lanyardCard: THREE.BoxGeometry;
+    tacticalVest: THREE.BoxGeometry;
     slingBag: THREE.BoxGeometry;
     backpack: THREE.BoxGeometry;
     badgePlate: THREE.BoxGeometry;
     shoulder: THREE.SphereGeometry;
-    arm: THREE.CapsuleGeometry;
-    hand: THREE.SphereGeometry;
-    leg: THREE.CapsuleGeometry;
-    shoe: THREE.CapsuleGeometry;
+    upperArm: THREE.CylinderGeometry;
+    elbow: THREE.SphereGeometry;
+    forearm: THREE.CylinderGeometry;
+    handPalm: THREE.BoxGeometry;
+    handThumb: THREE.CapsuleGeometry;
+    thigh: THREE.CylinderGeometry;
+    knee: THREE.SphereGeometry;
+    calf: THREE.LatheGeometry;
+    shoeBody: THREE.CapsuleGeometry;
+    shoeSole: THREE.BoxGeometry;
     lathiStick: THREE.CylinderGeometry;
     ferrule: THREE.CylinderGeometry;
     pSlide: THREE.CapsuleGeometry;
@@ -167,6 +194,41 @@ function getModelPool(textures: ProceduralTexturePack, isSoftwareGl: boolean): M
     new THREE.Vector3(0, -0.08, 0.18),
     new THREE.Vector3(0, -0.16, 0.24),
   ]);
+
+  const makeSkinMat = (hex: number) =>
+    trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: hex,
+        roughness: 0.56,
+        metalness: 0.0,
+        clearcoat: 0.06,
+        clearcoatRoughness: 0.65,
+        sheen: 0.45,
+        sheenRoughness: 0.72,
+        sheenColor: new THREE.Color(0xffc9ad),
+      }),
+    );
+
+  // Anatomical sculpted torso (broad upper chest/shoulders tapering smoothly into waist)
+  const torsoProfile = [
+    new THREE.Vector2(0.01, -0.28),
+    new THREE.Vector2(0.148, -0.27),
+    new THREE.Vector2(0.144, -0.14),
+    new THREE.Vector2(0.162, 0.02),
+    new THREE.Vector2(0.194, 0.18),
+    new THREE.Vector2(0.182, 0.27),
+    new THREE.Vector2(0.075, 0.3),
+    new THREE.Vector2(0.01, 0.31),
+  ];
+
+  // Sculpted calf/shin profile
+  const calfProfile = [
+    new THREE.Vector2(0.036, -0.34),
+    new THREE.Vector2(0.044, -0.22),
+    new THREE.Vector2(0.065, -0.09),
+    new THREE.Vector2(0.068, -0.02),
+    new THREE.Vector2(0.062, 0.0),
+  ];
 
   const pool: ModelAssetPool = {
     geometries,
@@ -224,12 +286,12 @@ function getModelPool(textures: ProceduralTexturePack, isSoftwareGl: boolean): M
         metalness: 0.18,
       }),
     ),
-    playerSkinMat: trackMat(new THREE.MeshStandardMaterial({ color: 0xa5714e, roughness: 0.68 })),
+    playerSkinMat: makeSkinMat(0xa5714e),
     npcSkinMats: [
-      trackMat(new THREE.MeshStandardMaterial({ color: 0xb98562, roughness: 0.68 })),
-      trackMat(new THREE.MeshStandardMaterial({ color: 0xa26d4b, roughness: 0.7 })),
-      trackMat(new THREE.MeshStandardMaterial({ color: 0x89573a, roughness: 0.7 })),
-      trackMat(new THREE.MeshStandardMaterial({ color: 0x6f4329, roughness: 0.72 })),
+      makeSkinMat(0xb98562),
+      makeSkinMat(0xa26d4b),
+      makeSkinMat(0x89573a),
+      makeSkinMat(0x6f4329),
     ],
     hairMats: [
       trackMat(new THREE.MeshStandardMaterial({ color: 0x161413, roughness: 0.86 })),
@@ -244,10 +306,10 @@ function getModelPool(textures: ProceduralTexturePack, isSoftwareGl: boolean): M
       trackMat(new THREE.MeshStandardMaterial({ color: 0xbaa882, roughness: 0.85 })),
     ],
     policePantsMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x9c8252, roughness: 0.8 })),
-    playerPantsMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x252c36, roughness: 0.82 })),
+    playerPantsMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x1f2530, roughness: 0.82 })),
     eyeWhiteMat: trackMat(new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.35 })),
     irisMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x171210, roughness: 0.2 })),
-    mouthMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x5c3028, roughness: 0.75 })),
+    mouthMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x733a30, roughness: 0.62 })),
     sunglassMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x101318, roughness: 0.14, metalness: 0.75 })),
     turbanMats: [
       trackMat(new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 })),
@@ -263,7 +325,8 @@ function getModelPool(textures: ProceduralTexturePack, isSoftwareGl: boolean): M
     hatRibbonMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.65 })),
     badgeGoldMat: trackMat(new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.88, roughness: 0.24 })),
     collarWhiteMat: trackMat(new THREE.MeshStandardMaterial({ color: 0xe6e1d5, roughness: 0.75 })),
-    shoeMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x161618, roughness: 0.62 })),
+    shoeMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.56 })),
+    soleMat: trackMat(new THREE.MeshStandardMaterial({ color: 0xdcd7cc, roughness: 0.82 })),
     gunMetal: trackMat(new THREE.MeshStandardMaterial({ color: 0x22252b, metalness: 0.85, roughness: 0.28 })),
     woodMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x6b3e22, roughness: 0.74 })),
     trimPlasticMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.85 })),
@@ -273,39 +336,51 @@ function getModelPool(textures: ProceduralTexturePack, isSoftwareGl: boolean): M
     rpgTubeMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x3b4d34, roughness: 0.62, metalness: 0.25 })),
     rpgWarheadMat: trackMat(new THREE.MeshStandardMaterial({ color: 0x4b5e42, roughness: 0.5 })),
     charGeos: {
-      torso: trackGeo(new THREE.CapsuleGeometry(0.185, 0.26, 6, 12)),
-      pelvis: trackGeo(new THREE.CylinderGeometry(0.175, 0.16, 0.14, 10)),
-      belt: trackGeo(new THREE.CylinderGeometry(0.19, 0.19, 0.06, 12)),
-      neck: trackGeo(new THREE.CylinderGeometry(0.055, 0.068, 0.1, 8)),
-      skull: trackGeo(new THREE.SphereGeometry(0.135, 14, 12)),
-      eyeWhite: trackGeo(new THREE.SphereGeometry(0.017, 6, 6)),
-      eyeIris: trackGeo(new THREE.SphereGeometry(0.01, 6, 6)),
+      torso: trackGeo(new THREE.LatheGeometry(torsoProfile, 16)),
+      pelvis: trackGeo(new THREE.CylinderGeometry(0.16, 0.155, 0.14, 12)),
+      belt: trackGeo(new THREE.CylinderGeometry(0.172, 0.172, 0.055, 12)),
+      neck: trackGeo(new THREE.CylinderGeometry(0.052, 0.064, 0.11, 10)),
+      skull: trackGeo(new THREE.SphereGeometry(0.128, 16, 14)),
+      jaw: trackGeo(new THREE.SphereGeometry(0.095, 12, 10)),
+      ear: trackGeo(new THREE.SphereGeometry(0.026, 8, 6)),
+      eyeWhite: trackGeo(new THREE.SphereGeometry(0.017, 8, 6)),
+      eyeIris: trackGeo(new THREE.SphereGeometry(0.01, 8, 6)),
       brow: trackGeo(new THREE.BoxGeometry(0.036, 0.009, 0.012)),
-      nose: trackGeo(new THREE.ConeGeometry(0.017, 0.042, 5)),
-      mouth: trackGeo(new THREE.BoxGeometry(0.044, 0.008, 0.01)),
-      mustache: trackGeo(new THREE.BoxGeometry(0.066, 0.016, 0.018)),
-      beard: trackGeo(new THREE.SphereGeometry(0.125, 10, 8, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.44)),
+      noseBridge: trackGeo(new THREE.BoxGeometry(0.018, 0.034, 0.022)),
+      noseTip: trackGeo(new THREE.SphereGeometry(0.013, 8, 6)),
+      mouth: trackGeo(new THREE.CapsuleGeometry(0.006, 0.028, 4, 6)),
+      mustache: trackGeo(new THREE.CapsuleGeometry(0.009, 0.044, 4, 6)),
+      beard: trackGeo(new THREE.SphereGeometry(0.115, 12, 8, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.44)),
       sunglassLens: trackGeo(new THREE.BoxGeometry(0.048, 0.026, 0.014)),
       sunglassBridge: trackGeo(new THREE.BoxGeometry(0.126, 0.008, 0.012)),
-      capCrown: trackGeo(new THREE.CylinderGeometry(0.155, 0.135, 0.09, 12)),
-      visor: trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.022, 10, 1, false, -0.8, 1.6)),
-      hair: trackGeo(new THREE.SphereGeometry(0.142, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58)),
-      hairParted: trackGeo(new THREE.SphereGeometry(0.146, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.65)),
-      hairBun: trackGeo(new THREE.SphereGeometry(0.068, 8, 6)),
-      turbanBase: trackGeo(new THREE.SphereGeometry(0.165, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.62)),
-      turbanFold: trackGeo(new THREE.CylinderGeometry(0.155, 0.168, 0.09, 12)),
-      hatBrim: trackGeo(new THREE.CylinderGeometry(0.24, 0.25, 0.016, 14)),
-      hatCrown: trackGeo(new THREE.CylinderGeometry(0.135, 0.15, 0.095, 12)),
-      collarTrim: trackGeo(new THREE.CylinderGeometry(0.09, 0.12, 0.05, 10)),
-      kurtaSkirt: trackGeo(new THREE.CylinderGeometry(0.185, 0.22, 0.26, 10)),
+      capCrown: trackGeo(new THREE.CylinderGeometry(0.152, 0.132, 0.09, 14)),
+      visor: trackGeo(new THREE.CylinderGeometry(0.138, 0.138, 0.022, 12, 1, false, -0.8, 1.6)),
+      hair: trackGeo(new THREE.SphereGeometry(0.134, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58)),
+      hairParted: trackGeo(new THREE.SphereGeometry(0.138, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.66)),
+      hairBun: trackGeo(new THREE.SphereGeometry(0.068, 10, 8)),
+      turbanBase: trackGeo(new THREE.SphereGeometry(0.158, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62)),
+      turbanFold: trackGeo(new THREE.CylinderGeometry(0.15, 0.162, 0.09, 14)),
+      hatBrim: trackGeo(new THREE.CylinderGeometry(0.24, 0.25, 0.016, 16)),
+      hatCrown: trackGeo(new THREE.CylinderGeometry(0.132, 0.146, 0.095, 14)),
+      collarTrim: trackGeo(new THREE.CylinderGeometry(0.088, 0.118, 0.05, 12)),
+      kurtaSkirt: trackGeo(new THREE.CylinderGeometry(0.17, 0.205, 0.26, 12)),
+      tiePlate: trackGeo(new THREE.BoxGeometry(0.042, 0.24, 0.018)),
+      lanyardCard: trackGeo(new THREE.BoxGeometry(0.055, 0.075, 0.015)),
+      tacticalVest: trackGeo(new THREE.BoxGeometry(0.39, 0.42, 0.28)),
       slingBag: trackGeo(new THREE.BoxGeometry(0.08, 0.2, 0.18)),
-      backpack: trackGeo(new THREE.BoxGeometry(0.26, 0.34, 0.14)),
+      backpack: trackGeo(new THREE.BoxGeometry(0.25, 0.34, 0.14)),
       badgePlate: trackGeo(new THREE.BoxGeometry(0.036, 0.036, 0.012)),
-      shoulder: trackGeo(new THREE.SphereGeometry(0.072, 8, 6)),
-      arm: trackGeo(new THREE.CapsuleGeometry(0.058, 0.34, 4, 8)),
-      hand: trackGeo(new THREE.SphereGeometry(0.052, 8, 6)),
-      leg: trackGeo(new THREE.CapsuleGeometry(0.078, 0.56, 4, 10)),
-      shoe: trackGeo(new THREE.CapsuleGeometry(0.058, 0.13, 4, 8)),
+      shoulder: trackGeo(new THREE.SphereGeometry(0.066, 10, 8)),
+      upperArm: trackGeo(new THREE.CylinderGeometry(0.058, 0.048, 0.24, 10)),
+      elbow: trackGeo(new THREE.SphereGeometry(0.048, 8, 6)),
+      forearm: trackGeo(new THREE.CylinderGeometry(0.047, 0.035, 0.22, 10)),
+      handPalm: trackGeo(new THREE.BoxGeometry(0.042, 0.078, 0.062)),
+      handThumb: trackGeo(new THREE.CapsuleGeometry(0.012, 0.028, 4, 6)),
+      thigh: trackGeo(new THREE.CylinderGeometry(0.084, 0.064, 0.38, 12)),
+      knee: trackGeo(new THREE.SphereGeometry(0.064, 10, 8)),
+      calf: trackGeo(new THREE.LatheGeometry(calfProfile, 12)),
+      shoeBody: trackGeo(new THREE.CapsuleGeometry(0.052, 0.125, 6, 10)),
+      shoeSole: trackGeo(new THREE.BoxGeometry(0.098, 0.028, 0.23)),
       lathiStick: trackGeo(new THREE.CylinderGeometry(0.02, 0.026, 0.92, 8)),
       ferrule: trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.08, 8)),
       pSlide: trackGeo(new THREE.CapsuleGeometry(0.026, 0.2, 4, 8)),
@@ -1351,75 +1426,146 @@ export function buildCharacterModel(
   shirtHex?: number,
   isSoftwareGl = false,
   isBeachGoer = false,
+  preset?: CharacterPreset,
 ): CharacterVisuals {
   const pool = getModelPool(textures, isSoftwareGl);
   const g = pool.charGeos;
   const root = new THREE.Group();
 
-  const skinMat =
-    role === 'player'
-      ? pool.playerSkinMat
-      : pool.npcSkinMats[Math.floor(Math.random() * pool.npcSkinMats.length)];
-  const shirtColor =
-    role === 'player'
-      ? 0xc97b36 // Gritty amber-rust leather jacket
-      : role === 'police'
-        ? 0xb89c68 // Police Khaki
-        : shirtHex ?? 0x456982;
-  const pantsMat =
-    role === 'player'
-      ? pool.playerPantsMat
-      : role === 'police'
-        ? pool.policePantsMat
-        : isBeachGoer
-          ? pool.pantsMats[Math.random() < 0.65 ? 4 : 2]
-          : pool.pantsMats[Math.floor(Math.random() * 4)];
+  const effectivePreset: CharacterPreset =
+    preset ?? (role === 'player' ? 'rony' : role === 'police' ? 'police' : 'pedestrian');
 
-  // Per-character shirtMat supports individual hit-flash without flashing other NPCs
-  const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.74 });
+  const isPoliceLook = effectivePreset === 'police' || effectivePreset === 'nair';
+  const isFemaleLook =
+    effectivePreset === 'meera' ||
+    effectivePreset === 'nair' ||
+    (effectivePreset === 'pedestrian' && Math.random() < 0.42);
+
+  const skinMat =
+    effectivePreset === 'rony' || effectivePreset === 'kabir'
+      ? pool.playerSkinMat
+      : effectivePreset === 'meera' || effectivePreset === 'nair'
+        ? pool.npcSkinMats[0]
+        : effectivePreset === 'rathore'
+          ? pool.npcSkinMats[1]
+          : pool.npcSkinMats[Math.floor(Math.random() * pool.npcSkinMats.length)];
+
+  const presetShirtHex: Partial<Record<CharacterPreset, number>> = {
+    rony: 0x262932, // Gritty charcoal street-racing jacket
+    meera: 0x0f766e, // Investigative journalist teal blazer
+    kabir: 0x991b1b, // Sea Link Outlaws crimson motorsport jacket
+    rathore: 0x1e2430, // Executive slate-charcoal syndicate suit
+    nair: 0xb0925c, // Crime Branch khaki officer tunic
+    mercenary: 0x2a313a, // Tactical syndicate slate shirt
+  };
+
+  const shirtColor =
+    shirtHex ??
+    presetShirtHex[effectivePreset] ??
+    (role === 'police' ? 0xb89c68 : 0x456982);
+
+  const pantsMat =
+    effectivePreset === 'rony'
+      ? pool.playerPantsMat
+      : isPoliceLook
+        ? pool.policePantsMat
+        : effectivePreset === 'rathore' || effectivePreset === 'mercenary'
+          ? pool.pantsMats[0]
+          : effectivePreset === 'meera'
+            ? pool.pantsMats[1]
+            : isBeachGoer
+              ? pool.pantsMats[Math.random() < 0.65 ? 4 : 2]
+              : pool.pantsMats[Math.floor(Math.random() * 4)];
+
+  const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.68 });
   const hairMat =
-    role === 'player'
-      ? pool.hairMats[0]
-      : pool.hairMats[Math.floor(Math.random() * (role === 'police' ? 2 : pool.hairMats.length))];
+    effectivePreset === 'rathore'
+      ? pool.hairMats[2]
+      : effectivePreset === 'rony' || effectivePreset === 'meera' || effectivePreset === 'kabir' || effectivePreset === 'nair'
+        ? pool.hairMats[0]
+        : pool.hairMats[Math.floor(Math.random() * (isPoliceLook ? 2 : pool.hairMats.length))];
   const shoeMat = pool.shoeMat;
 
-  const isFemalePed = role === 'pedestrian' && Math.random() < 0.42;
-  const heightScale = role === 'pedestrian' ? 0.94 + Math.random() * 0.11 : 1.0;
+  const heightScale =
+    effectivePreset === 'pedestrian'
+      ? 0.94 + Math.random() * 0.11
+      : isFemaleLook
+        ? 0.96
+        : effectivePreset === 'rathore'
+          ? 1.03
+          : 1.0;
   const buildScale =
-    role === 'pedestrian'
-      ? (isFemalePed ? 0.89 : 0.96) + Math.random() * 0.1
-      : 1.0;
+    effectivePreset === 'pedestrian'
+      ? (isFemaleLook ? 0.89 : 0.96) + Math.random() * 0.08
+      : isFemaleLook
+        ? 0.92
+        : effectivePreset === 'mercenary'
+          ? 1.04
+          : 1.0;
   root.scale.set(buildScale, heightScale, buildScale);
 
-  // Sculpted Capsule Torso + Hip Pelvis Connector
+  // Sculpted Anatomical Lathe Torso + Hip Pelvis Connector
   const torso = new THREE.Mesh(g.torso, shirtMat);
-  torso.scale.set(isFemalePed ? 1.04 : 1.16, 1.0, isFemalePed ? 0.62 : 0.68);
+  torso.scale.set(isFemaleLook ? 0.98 : 1.12, 1.0, isFemaleLook ? 0.62 : 0.7);
   torso.position.set(0, 1.12, 0);
   torso.castShadow = !isSoftwareGl;
   root.add(torso);
 
   const pelvis = new THREE.Mesh(g.pelvis, pantsMat);
-  pelvis.scale.set(1.06, 1.0, 0.7);
-  pelvis.position.set(0, 0.78, 0);
+  pelvis.scale.set(1.06, 1.0, 0.72);
+  pelvis.position.set(0, 0.8, 0);
   root.add(pelvis);
 
-  // Subtle jacket collar, kurta tunic hem, police badge, or street commuter bags
-  if (role === 'police') {
+  // Preset & Pedestrian Outfit Accessories
+  if (isPoliceLook) {
     const badge = new THREE.Mesh(g.badgePlate, pool.badgeGoldMat);
-    badge.position.set(0.1, 1.24, 0.13);
+    badge.position.set(0.095, 1.24, 0.132);
     const buckle = new THREE.Mesh(g.badgePlate, pool.badgeGoldMat);
-    buckle.position.set(0, 0.84, 0.14);
+    buckle.position.set(0, 0.86, 0.135);
     root.add(badge, buckle);
-  } else if (role === 'pedestrian') {
+    if (effectivePreset === 'nair') {
+      const rankL = new THREE.Mesh(g.badgePlate, pool.badgeGoldMat);
+      rankL.scale.set(0.65, 0.4, 0.8);
+      rankL.position.set(-0.14, 1.38, 0.02);
+      const rankR = rankL.clone();
+      rankR.position.x = 0.14;
+      root.add(rankL, rankR);
+    }
+  } else if (effectivePreset === 'rathore') {
+    const tie = new THREE.Mesh(g.tiePlate, pool.hatRibbonMat);
+    tie.position.set(0, 1.18, 0.128);
+    const collar = new THREE.Mesh(g.collarTrim, pool.collarWhiteMat);
+    collar.position.set(0, 1.4, 0.01);
+    root.add(tie, collar);
+  } else if (effectivePreset === 'meera') {
+    const pressCard = new THREE.Mesh(g.lanyardCard, pool.collarWhiteMat);
+    pressCard.position.set(0.07, 1.16, 0.135);
+    const pressBadge = new THREE.Mesh(g.badgePlate, pool.badgeGoldMat);
+    pressBadge.position.set(0.07, 1.17, 0.142);
+    const collar = new THREE.Mesh(g.collarTrim, pool.collarWhiteMat);
+    collar.position.set(0, 1.4, 0.01);
+    root.add(pressCard, pressBadge, collar);
+  } else if (effectivePreset === 'rony') {
+    const teeCollar = new THREE.Mesh(g.collarTrim, pool.collarWhiteMat);
+    teeCollar.position.set(0, 1.4, 0.012);
+    const buckle = new THREE.Mesh(g.badgePlate, pool.badgeGoldMat);
+    buckle.position.set(0, 0.86, 0.135);
+    root.add(teeCollar, buckle);
+  } else if (effectivePreset === 'mercenary') {
+    const vest = new THREE.Mesh(g.tacticalVest, pool.trimPlasticMat);
+    vest.scale.set(1.0, 1.0, 0.86);
+    vest.position.set(0, 1.14, 0.01);
+    root.add(vest);
+  } else if (effectivePreset === 'pedestrian') {
     const roll = Math.random();
-    if (isFemalePed && roll < 0.48) {
+    if (isFemaleLook && roll < 0.48) {
       const kurta = new THREE.Mesh(g.kurtaSkirt, shirtMat);
-      kurta.scale.set(1.08, 1.0, 0.72);
+      kurta.scale.set(1.06, 1.0, 0.72);
       kurta.position.set(0, 0.74, 0);
       root.add(kurta);
     } else if (roll < 0.55) {
       const collar = new THREE.Mesh(g.collarTrim, pool.collarWhiteMat);
-      collar.position.set(0, 1.41, 0.01);
+      collar.position.set(0, 1.4, 0.01);
       root.add(collar);
     }
 
@@ -1427,11 +1573,11 @@ export function buildCharacterModel(
       const bagMat = pool.bagMats[Math.floor(Math.random() * pool.bagMats.length)];
       if (Math.random() < 0.55) {
         const pack = new THREE.Mesh(g.backpack, bagMat);
-        pack.position.set(0, 1.14, -0.18);
+        pack.position.set(0, 1.14, -0.175);
         root.add(pack);
       } else {
         const sling = new THREE.Mesh(g.slingBag, bagMat);
-        sling.position.set(-0.22, 0.9, 0.02);
+        sling.position.set(-0.21, 0.9, 0.02);
         root.add(sling);
       }
     }
@@ -1470,7 +1616,7 @@ export function buildCharacterModel(
       packLidMat,
       packBodyMat,
       packBodyMat,
-      packLogoMat, // -Z faces camera directly behind rider
+      packLogoMat,
     ]);
     const packLid = new THREE.Mesh(lidGeo, packLidMat);
     packLid.position.y = 0.21;
@@ -1486,79 +1632,109 @@ export function buildCharacterModel(
     root.add(deliveryPack);
   }
 
-  // Subtle jacket collar / belt trim
+  // Belt trim
   const belt = new THREE.Mesh(g.belt, shoeMat);
-  belt.scale.set(1.1, 1, 0.72);
-  belt.position.set(0, 0.84, 0);
+  belt.scale.set(1.08, 1, 0.72);
+  belt.position.set(0, 0.86, 0);
   root.add(belt);
 
-  // Sculpted Round Head Group with Realistic Facial Details
+  // Sculpted Anatomical Head Group (Cranium + Jawline + Ears + Contoured Nose + Sculpted Lips)
   const head = new THREE.Group();
   head.position.set(0, 1.55, 0);
   const neck = new THREE.Mesh(g.neck, skinMat);
   neck.position.y = -0.1;
   const skull = new THREE.Mesh(g.skull, skinMat);
-  skull.scale.set(0.92, 1.08, 1.0);
+  skull.scale.set(0.88, 1.0, 0.98);
+  skull.position.y = 0.015;
   skull.castShadow = !isSoftwareGl;
-  head.add(neck, skull);
+  const jaw = new THREE.Mesh(g.jaw, skinMat);
+  jaw.scale.set(0.84, 0.9, 0.96);
+  jaw.position.set(0, -0.055, 0.025);
+  head.add(neck, skull, jaw);
 
-  // Facial features facing +Z (eyes, brows, nose, mouth)
-  for (const ex of [-0.044, 0.044]) {
+  // Sculpted Left & Right Ears
+  for (const ex of [-0.114, 0.114]) {
+    const ear = new THREE.Mesh(g.ear, skinMat);
+    ear.scale.set(0.42, 1.15, 0.72);
+    ear.position.set(ex, 0.002, -0.006);
+    head.add(ear);
+  }
+
+  // Eyes & Brows facing +Z
+  for (const ex of [-0.042, 0.042]) {
     const sclera = new THREE.Mesh(g.eyeWhite, pool.eyeWhiteMat);
-    sclera.position.set(ex, 0.022, 0.12);
+    sclera.position.set(ex, 0.022, 0.112);
     const iris = new THREE.Mesh(g.eyeIris, pool.irisMat);
-    iris.position.set(ex, 0.022, 0.13);
+    iris.position.set(ex, 0.022, 0.123);
     const brow = new THREE.Mesh(g.brow, hairMat);
-    brow.position.set(ex, 0.048, 0.122);
-    brow.rotation.z = ex < 0 ? 0.08 : -0.08;
+    brow.position.set(ex, 0.046, 0.116);
+    brow.rotation.z = ex < 0 ? 0.07 : -0.07;
     head.add(sclera, iris, brow);
   }
-  const nose = new THREE.Mesh(g.nose, skinMat);
-  nose.position.set(0, 0.0, 0.132);
-  nose.rotation.x = Math.PI * 0.35;
-  const mouth = new THREE.Mesh(g.mouth, pool.mouthMat);
-  mouth.position.set(0, -0.054, 0.118);
-  head.add(nose, mouth);
 
-  // Sunglasses (cool look for beachgoers, some pedestrians & police)
+  // Contoured Nose Bridge + Rounded Tip & Sculpted Lips
+  const noseBridge = new THREE.Mesh(g.noseBridge, skinMat);
+  noseBridge.position.set(0, 0.008, 0.119);
+  noseBridge.rotation.x = -0.22;
+  const noseTip = new THREE.Mesh(g.noseTip, skinMat);
+  noseTip.position.set(0, -0.006, 0.13);
+  const mouth = new THREE.Mesh(g.mouth, pool.mouthMat);
+  mouth.rotation.z = Math.PI / 2;
+  mouth.position.set(0, -0.05, 0.112);
+  head.add(noseBridge, noseTip, mouth);
+
+  // Sunglasses
   const wearsShades =
+    effectivePreset === 'kabir' ||
+    effectivePreset === 'mercenary' ||
     (isBeachGoer && Math.random() < 0.45) ||
-    (role === 'police' && Math.random() < 0.3) ||
-    (role === 'pedestrian' && Math.random() < 0.14);
+    (effectivePreset === 'police' && Math.random() < 0.3) ||
+    (effectivePreset === 'pedestrian' && Math.random() < 0.14);
   if (wearsShades) {
     const lensL = new THREE.Mesh(g.sunglassLens, pool.sunglassMat);
-    lensL.position.set(-0.044, 0.024, 0.136);
+    lensL.position.set(-0.042, 0.024, 0.132);
     const lensR = new THREE.Mesh(g.sunglassLens, pool.sunglassMat);
-    lensR.position.set(0.044, 0.024, 0.136);
+    lensR.position.set(0.042, 0.024, 0.132);
     const bridge = new THREE.Mesh(g.sunglassBridge, pool.sunglassMat);
-    bridge.position.set(0, 0.028, 0.136);
+    bridge.position.set(0, 0.028, 0.132);
     head.add(lensL, lensR, bridge);
   }
 
-  // Facial hair for police & male pedestrians
-  if ((role === 'police' && Math.random() < 0.72) || (!isFemalePed && role === 'pedestrian' && Math.random() < 0.52)) {
+  // Facial hair for Rony, Kabir, Rathore, police & male pedestrians
+  const hasMustache =
+    effectivePreset === 'kabir' ||
+    effectivePreset === 'rathore' ||
+    (effectivePreset === 'police' && Math.random() < 0.72) ||
+    (effectivePreset === 'pedestrian' && !isFemaleLook && Math.random() < 0.5);
+  const hasBeard =
+    effectivePreset === 'rony' ||
+    effectivePreset === 'kabir' ||
+    effectivePreset === 'rathore' ||
+    (effectivePreset === 'pedestrian' && !isFemaleLook && Math.random() < 0.36);
+
+  if (hasMustache) {
     const mustache = new THREE.Mesh(g.mustache, hairMat);
-    mustache.position.set(0, -0.032, 0.128);
+    mustache.rotation.z = Math.PI / 2;
+    mustache.position.set(0, -0.032, 0.118);
     head.add(mustache);
-    if (role === 'pedestrian' && Math.random() < 0.42) {
-      const beard = new THREE.Mesh(g.beard, hairMat);
-      beard.scale.set(0.92, 1.05, 0.96);
-      beard.position.set(0, -0.015, 0.01);
-      head.add(beard);
-    }
+  }
+  if (hasBeard) {
+    const beard = new THREE.Mesh(g.beard, hairMat);
+    beard.scale.set(0.86, 1.0, 0.94);
+    beard.position.set(0, -0.025, 0.015);
+    head.add(beard);
   }
 
-  if (role === 'police') {
+  if (isPoliceLook) {
     const capCrown = new THREE.Mesh(g.capCrown, pool.policeCapMat);
-    capCrown.position.y = 0.12;
+    capCrown.position.y = 0.115;
     const capBadge = new THREE.Mesh(g.badgePlate, pool.badgeGoldMat);
-    capBadge.position.set(0, 0.125, 0.14);
+    capBadge.position.set(0, 0.12, 0.136);
     const visor = new THREE.Mesh(g.visor, shoeMat);
-    visor.position.set(0, 0.08, 0.06);
+    visor.position.set(0, 0.075, 0.056);
     visor.rotation.x = 0.14;
     head.add(capCrown, capBadge, visor);
-  } else if (role === 'pedestrian' && !isFemalePed && !isBeachGoer && Math.random() < 0.13) {
-    // Traditional Sikh turban (pagdi)
+  } else if (effectivePreset === 'pedestrian' && !isFemaleLook && !isBeachGoer && Math.random() < 0.13) {
     const tMat = pool.turbanMats[Math.floor(Math.random() * pool.turbanMats.length)];
     const tBase = new THREE.Mesh(g.turbanBase, tMat);
     tBase.position.set(0, 0.05, -0.01);
@@ -1567,15 +1743,15 @@ export function buildCharacterModel(
     tFold.rotation.z = 0.09;
     head.add(tBase, tFold);
   } else {
-    const hair = new THREE.Mesh(isFemalePed ? g.hairParted : g.hair, hairMat);
-    hair.scale.set(0.95, 1.05, 1.04);
-    hair.position.set(0, 0.015, -0.01);
+    const hair = new THREE.Mesh(isFemaleLook ? g.hairParted : g.hair, hairMat);
+    hair.scale.set(0.94, 1.04, 1.02);
+    hair.position.set(0, 0.02, -0.008);
     hair.rotation.x = -0.18;
     head.add(hair);
 
-    if (isFemalePed && !isBeachGoer && Math.random() < 0.72) {
+    if (effectivePreset === 'meera' || (effectivePreset === 'pedestrian' && isFemaleLook && !isBeachGoer && Math.random() < 0.72)) {
       const bun = new THREE.Mesh(g.hairBun, hairMat);
-      bun.position.set(0, 0.01, -0.155);
+      bun.position.set(0, 0.01, -0.145);
       head.add(bun);
     } else if (isBeachGoer && Math.random() < 0.38) {
       const brim = new THREE.Mesh(g.hatBrim, pool.hatStrawMat);
@@ -1616,30 +1792,44 @@ export function buildCharacterModel(
   }
   root.add(head);
 
-  // Sculpted Capsule Arms + Hands
-  const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(-0.26, 1.36, 0);
-  const lShoulder = new THREE.Mesh(g.shoulder, shirtMat);
-  const lArm = new THREE.Mesh(g.arm, shirtMat);
-  lArm.position.y = -0.22;
-  const lHand = new THREE.Mesh(g.hand, skinMat);
-  lHand.position.y = -0.45;
-  leftArmPivot.add(lShoulder, lArm, lHand);
-  root.add(leftArmPivot);
+  // Articulated Upper Arms + Elbows + Forearms + Sculpted Hands (Palm + Thumb)
+  const buildArm = (sideX: number) => {
+    const armPivot = new THREE.Group();
+    armPivot.position.set(sideX, 1.37, 0);
+    const shoulder = new THREE.Mesh(g.shoulder, shirtMat);
+    const upperArm = new THREE.Mesh(g.upperArm, shirtMat);
+    upperArm.position.y = -0.12;
+    const elbow = new THREE.Mesh(g.elbow, shirtMat);
+    elbow.position.y = -0.24;
 
-  const rightArmPivot = new THREE.Group();
-  rightArmPivot.position.set(0.26, 1.36, 0);
-  const rShoulder = new THREE.Mesh(g.shoulder, shirtMat);
-  const rArm = new THREE.Mesh(g.arm, shirtMat);
-  rArm.position.y = -0.22;
-  const rHand = new THREE.Mesh(g.hand, skinMat);
-  rHand.position.y = -0.45;
-  rightArmPivot.add(rShoulder, rArm, rHand);
-  root.add(rightArmPivot);
+    const forearmPivot = new THREE.Group();
+    forearmPivot.position.set(0, -0.24, 0);
+    const forearmMat = effectivePreset === 'pedestrian' && Math.random() < 0.45 ? skinMat : shirtMat;
+    const forearm = new THREE.Mesh(g.forearm, forearmMat);
+    forearm.position.y = -0.11;
+
+    const palm = new THREE.Mesh(g.handPalm, skinMat);
+    palm.position.set(0, -0.23, 0.008);
+    const thumb = new THREE.Mesh(g.handThumb, skinMat);
+    thumb.position.set(sideX < 0 ? 0.022 : -0.022, -0.22, 0.032);
+    thumb.rotation.x = 0.4;
+    forearmPivot.add(forearm, palm, thumb);
+
+    armPivot.add(shoulder, upperArm, elbow, forearmPivot);
+    root.add(armPivot);
+    return { armPivot, forearmPivot };
+  };
+
+  const leftArm = buildArm(-0.24);
+  const rightArm = buildArm(0.24);
+  const leftArmPivot = leftArm.armPivot;
+  const rightArmPivot = rightArm.armPivot;
+  const leftForearmPivot = leftArm.forearmPivot;
+  const rightForearmPivot = rightArm.forearmPivot;
 
   const weaponAnchor = new THREE.Group();
-  weaponAnchor.position.set(0, -0.45, 0.12);
-  rightArmPivot.add(weaponAnchor);
+  weaponAnchor.position.set(0, -0.23, 0.08);
+  rightForearmPivot.add(weaponAnchor);
 
   // Sculpted Weapon Meshes (shared geometries & materials)
   const lathiGroup = new THREE.Group();
@@ -1696,30 +1886,41 @@ export function buildCharacterModel(
     weaponAnchor.add(w);
   });
 
-  // Sculpted Capsule Legs + Rounded Shoes
-  const leftLegPivot = new THREE.Group();
-  leftLegPivot.position.set(-0.12, 0.82, 0);
-  const lLeg = new THREE.Mesh(g.leg, pantsMat);
-  lLeg.position.y = -0.37;
-  lLeg.castShadow = role === 'player' && !isSoftwareGl;
-  const lShoe = new THREE.Mesh(g.shoe, shoeMat);
-  lShoe.rotation.x = Math.PI / 2;
-  lShoe.scale.set(1.15, 1.0, 0.75);
-  lShoe.position.set(0, -0.76, 0.04);
-  leftLegPivot.add(lLeg, lShoe);
-  root.add(leftLegPivot);
+  // Articulated Thigh + Knee + Sculpted Calf/Shin + Detailed Sneaker/Boot
+  const buildLeg = (sideX: number) => {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(sideX, 0.82, 0);
+    const thigh = new THREE.Mesh(g.thigh, pantsMat);
+    thigh.position.y = -0.19;
+    thigh.castShadow = role === 'player' && !isSoftwareGl;
+    const knee = new THREE.Mesh(g.knee, pantsMat);
+    knee.position.y = -0.38;
 
-  const rightLegPivot = new THREE.Group();
-  rightLegPivot.position.set(0.12, 0.82, 0);
-  const rLeg = new THREE.Mesh(g.leg, pantsMat);
-  rLeg.position.y = -0.37;
-  rLeg.castShadow = role === 'player' && !isSoftwareGl;
-  const rShoe = new THREE.Mesh(g.shoe, shoeMat);
-  rShoe.rotation.x = Math.PI / 2;
-  rShoe.scale.set(1.15, 1.0, 0.75);
-  rShoe.position.set(0, -0.76, 0.04);
-  rightLegPivot.add(rLeg, rShoe);
-  root.add(rightLegPivot);
+    const shinPivot = new THREE.Group();
+    shinPivot.position.set(0, -0.38, 0);
+    const calf = new THREE.Mesh(g.calf, pantsMat);
+    calf.castShadow = role === 'player' && !isSoftwareGl;
+
+    const shoeBody = new THREE.Mesh(g.shoeBody, shoeMat);
+    shoeBody.rotation.x = Math.PI / 2;
+    shoeBody.scale.set(1.06, 1.0, 0.72);
+    shoeBody.position.set(0, -0.37, 0.045);
+
+    const sole = new THREE.Mesh(g.shoeSole, pool.soleMat);
+    sole.position.set(0, -0.405, 0.045);
+
+    shinPivot.add(calf, shoeBody, sole);
+    legPivot.add(thigh, knee, shinPivot);
+    root.add(legPivot);
+    return { legPivot, shinPivot };
+  };
+
+  const leftLeg = buildLeg(-0.105);
+  const rightLeg = buildLeg(0.105);
+  const leftLegPivot = leftLeg.legPivot;
+  const rightLegPivot = rightLeg.legPivot;
+  const leftShinPivot = leftLeg.shinPivot;
+  const rightShinPivot = rightLeg.shinPivot;
 
   const contactShadow = makeContactShadow(0.92, 0.92, pool);
   root.add(contactShadow);
@@ -1733,8 +1934,12 @@ export function buildCharacterModel(
     deliveryPack,
     leftArmPivot,
     rightArmPivot,
+    leftForearmPivot,
+    rightForearmPivot,
     leftLegPivot,
     rightLegPivot,
+    leftShinPivot,
+    rightShinPivot,
     weaponAnchor,
     weaponMeshes,
     contactShadow,

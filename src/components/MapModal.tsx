@@ -13,7 +13,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { CITY_CONFIGS, CityId, HudSnapshot } from '../types/game';
+import { CITY_CONFIGS, HudSnapshot } from '../types/game';
 
 interface MapModalProps {
   hud: HudSnapshot;
@@ -34,16 +34,13 @@ interface QuickDestination {
   category: 'landmark' | 'shop' | 'sea' | 'beach' | 'air';
 }
 
-const CITY_CENTER_LABELS: Record<
-  CityId,
-  { name: string; sub: string; spawnX: number; spawnZ: number; centerX: number; centerZ: number }
-> = {
-  mumbai: { name: 'Bazaar Chowk', sub: 'Central Plaza & Landmark', spawnX: -8, spawnZ: 18, centerX: 0, centerZ: 0 },
-  ahmedabad: { name: 'Manek Chowk', sub: 'Teen Darwaza Plaza', spawnX: 0, spawnZ: 19, centerX: 0, centerZ: 5 },
-  kochi: { name: 'Fort Kochi Square', sub: 'Heritage Harbor Hub', spawnX: -2, spawnZ: 14, centerX: 2, centerZ: -2 },
-  delhi: { name: 'Kartavya Path', sub: 'India Gate Circle', spawnX: 0, spawnZ: 14, centerX: 0, centerZ: 0 },
-  chennai: { name: 'T. Nagar · Pondy Bazaar', sub: 'Gopuram Square & Anna Salai', spawnX: 4, spawnZ: 24, centerX: 5, centerZ: 7 },
-  thiruvananthapuram: { name: 'East Fort · MG Road', sub: 'Kerala Capital Plaza & Gopuram', spawnX: -5, spawnZ: 13, centerX: -5, centerZ: -3 },
+const MUMBAI_CENTER = {
+  name: 'Bazaar Chowk · Worli Hub',
+  sub: 'Central Plaza & Sea Link Corridor',
+  spawnX: -8,
+  spawnZ: 18,
+  centerX: 0,
+  centerZ: 0,
 };
 
 export function MapModal({
@@ -76,17 +73,16 @@ export function MapModal({
     origPanZ: 18,
   });
 
-  const cityCfg = CITY_CONFIGS[hud.cityId];
+  const cityCfg = CITY_CONFIGS.mumbai;
 
   const destinations = useMemo<QuickDestination[]>(() => {
-    const center = CITY_CENTER_LABELS[hud.cityId];
     const items: QuickDestination[] = [
       {
         id: 'center',
-        label: center.name,
-        sublabel: center.sub,
-        x: center.spawnX,
-        z: center.spawnZ,
+        label: MUMBAI_CENTER.name,
+        sublabel: MUMBAI_CENTER.sub,
+        x: MUMBAI_CENTER.spawnX,
+        z: MUMBAI_CENTER.spawnZ,
         category: 'landmark',
       },
       ...hud.shops.map((s) => ({
@@ -139,7 +135,7 @@ export function MapModal({
       },
     ];
     return items;
-  }, [hud.cityId, hud.shops, hud.beaches, hud.airportCoords.x, hud.airportCoords.z, cityCfg]);
+  }, [hud.shops, hud.beaches, hud.airportCoords.x, hud.airportCoords.z, cityCfg]);
 
   // Draw Interactive City + Airport + Ocean Map Canvas
   useEffect(() => {
@@ -282,13 +278,16 @@ export function MapModal({
       ctx.strokeRect(bx, by, bw, bd);
     }
 
-    // 6. District / Zone Labels
+    // 6. Mumbai District / Zone Labels
     ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const centerInfo = CITY_CENTER_LABELS[hud.cityId];
     const zoneLabels: [string, number, number, string][] = [
-      [centerInfo.name.toUpperCase(), centerInfo.centerX, centerInfo.centerZ, 'rgba(244, 240, 230, 0.72)'],
+      ['LOWER PAREL · SHAKTI', -88, -68, 'rgba(244, 240, 230, 0.7)'],
+      ['BANDRA · LINKING RD', 78, -68, 'rgba(244, 240, 230, 0.7)'],
+      ['WORLI KOLIWADA', -86, 86, 'rgba(244, 240, 230, 0.72)'],
+      ['BALLARD ESTATE · FORT', 84, 34, 'rgba(244, 240, 230, 0.7)'],
+      ['BAZAAR CHOWK', MUMBAI_CENTER.centerX, MUMBAI_CENTER.centerZ, 'rgba(244, 240, 230, 0.76)'],
       [`${cityCfg.airportCode} AIRPORT`, 188, -96, 'rgba(147, 197, 253, 0.85)'],
       [cityCfg.waterLabel.toUpperCase(), 0, 175, 'rgba(125, 211, 252, 0.7)'],
       ['WEST DOCK', -55, 144, 'rgba(253, 224, 71, 0.8)'],
@@ -307,10 +306,10 @@ export function MapModal({
       ctx.fillText(txt, toSx(lx), toSy(lz));
     }
 
-    // 7. Vehicles & Police Blips
+    // 7. Vehicles, Syndicate Enemies & Police Blips
     if (filter === 'all' || filter === 'vehicles') {
       for (const blip of hud.blips) {
-        if (blip.type !== 'vehicle' && blip.type !== 'police') continue;
+        if (blip.type !== 'vehicle' && blip.type !== 'police' && blip.type !== 'enemy') continue;
         const isSpecialAirSea =
           blip.kind === 'plane' || blip.kind === 'helicopter' || blip.kind === 'boat';
         if (filter === 'vehicles' && !isSpecialAirSea) continue;
@@ -323,6 +322,14 @@ export function MapModal({
           ctx.lineWidth = 1.1;
           ctx.beginPath();
           ctx.arc(bx, by, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (blip.type === 'enemy') {
+          ctx.fillStyle = '#dc2626';
+          ctx.strokeStyle = '#fef2f2';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(bx, by, 4.4, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         } else if (blip.kind === 'plane') {
@@ -453,6 +460,39 @@ export function MapModal({
       ctx.lineWidth = 2;
       ctx.fillRect(-6.5, -6.5, 13, 13);
       ctx.strokeRect(-6.5, -6.5, 13, 13);
+      ctx.restore();
+    }
+
+    // 9B. Story Objective Marker & Route Line
+    for (const blip of hud.blips) {
+      if (blip.type !== 'story') continue;
+      const px = toSx(hud.playerX);
+      const py = toSy(hud.playerZ);
+      const sx = toSx(blip.x);
+      const sy = toSy(blip.z);
+
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.78)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(sx, sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = '#0c0f14';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.strokeRect(-5, -5, 10, 10);
       ctx.restore();
     }
 
@@ -622,6 +662,8 @@ export function MapModal({
               <span className="flex items-center gap-1.5">
                 <span className="inline-block h-2.5 w-2.5 bg-[#facc15] rotate-45" /> Waypoint
               </span>
+              <span className="flex items-center gap-1.5 text-[#f59e0b]">◎ Story Target</span>
+              <span className="flex items-center gap-1.5 text-[#ef4444]">● Hostile</span>
               <span className="flex items-center gap-1.5 text-[#38bdf8]">✈ Plane</span>
               <span className="flex items-center gap-1.5 text-[#2dd4bf]">H Chopper</span>
               <span className="flex items-center gap-1.5 text-[#22d3ee]">◆ Speedboat</span>

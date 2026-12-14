@@ -1,43 +1,11 @@
 import { Car, Crosshair, Heart, Landmark, Shield, Siren, X } from 'lucide-react';
-import { CityId, HudSnapshot } from '../types/game';
+import { HudSnapshot } from '../types/game';
 
-const CITY_SHOP_HEADERS: Record<CityId, { gun: string; car: string; paan: string; bank: string }> = {
-  mumbai: {
-    gun: 'Sharma Gun House',
-    car: 'Bombay Motors Showroom',
-    paan: 'Banarasi Paan Bhandar',
-    bank: 'Reserve Bank of Bombay',
-  },
-  ahmedabad: {
-    gun: 'Patel Arms House',
-    car: 'Sabarmati Motors',
-    paan: 'Amdavadi Paan Darbar',
-    bank: 'Sabarmati State Bank',
-  },
-  kochi: {
-    gun: 'Fort Arms Cochin',
-    car: 'Malabar Motors Kochi',
-    paan: 'Kochi Betel & Paan',
-    bank: 'Travancore Cochin Bank',
-  },
-  delhi: {
-    gun: 'Capital Gun House',
-    car: 'Delhi Motors CP',
-    paan: 'Chandni Paan Bhandar',
-    bank: 'Reserve Bank of India',
-  },
-  chennai: {
-    gun: 'Marina Arms & Defence',
-    car: 'Madras Motors Anna Salai',
-    paan: 'Mylapore Betel & Paan',
-    bank: 'Madras Presidency Bank',
-  },
-  thiruvananthapuram: {
-    gun: 'Travancore Arms House',
-    car: 'Kowdiar Motors Kerala',
-    paan: 'Chalai Paan Bhandar',
-    bank: 'State Bank of Travancore',
-  },
+const MUMBAI_SHOP_HEADERS = {
+  gun: 'Sharma Gun House',
+  car: 'Bombay Motors Showroom',
+  paan: 'Banarasi Paan Bhandar',
+  bank: 'Reserve Bank of Bombay',
 };
 
 interface ShopModalProps {
@@ -75,7 +43,7 @@ export function ShopModal({
   const isCar = shop === 'car';
   const isPaan = shop === 'paan';
   const isBank = shop === 'bank';
-  const shopNames = CITY_SHOP_HEADERS[hud.cityId];
+  const shopNames = MUMBAI_SHOP_HEADERS;
 
   const headerBorder = isGun
     ? 'border-amber-500/40'

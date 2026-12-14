@@ -1,3 +1,5 @@
+import type { StoryHudState } from './story';
+
 export type GamePhase = 'title' | 'playing' | 'paused' | 'wasted';
 
 export type CityId = 'mumbai' | 'ahmedabad' | 'kochi' | 'delhi' | 'chennai' | 'thiruvananthapuram';
@@ -23,8 +25,8 @@ export const CITY_CONFIGS: Record<CityId, CityConfig> = {
   mumbai: {
     id: 'mumbai',
     name: 'Mumbai',
-    subtitle: 'Bazaar Chowk to Marine Drive',
-    landmarkLabel: 'Arabian Sea Promenade',
+    subtitle: 'Worli Koliwada to Bandra–Worli Sea Link & Marine Drive',
+    landmarkLabel: 'Maximum City · Sea Link & Gateway Harbor',
     airportName: 'CSMIA Mumbai Airport',
     airportCode: 'BOM',
     policeName: 'Mumbai Police',
@@ -118,14 +120,7 @@ export const CITY_CONFIGS: Record<CityId, CityConfig> = {
   },
 };
 
-export const CITY_ORDER: CityId[] = [
-  'mumbai',
-  'ahmedabad',
-  'kochi',
-  'delhi',
-  'chennai',
-  'thiruvananthapuram',
-];
+export const CITY_ORDER: CityId[] = ['mumbai'];
 
 export type WeaponId = 'lathi' | 'pistol' | 'ak47' | 'rpg';
 
@@ -425,7 +420,7 @@ export interface ShopZone {
 export interface MinimapBlip {
   x: number;
   z: number;
-  type: 'vehicle' | 'police' | 'pedestrian' | 'pickup' | 'enemy' | 'shop' | 'airport' | 'waypoint';
+  type: 'vehicle' | 'police' | 'pedestrian' | 'pickup' | 'enemy' | 'shop' | 'airport' | 'waypoint' | 'story';
   kind?: VehicleKind;
   shopKind?: ShopKind;
   yaw?: number;
@@ -472,6 +467,198 @@ export interface WeaponInventoryItem {
   reserve: number;
 }
 
+export type StoreCategory = 'all' | 'passes' | 'currency' | 'drops';
+
+export type StorePackId =
+  | 'vip_gold_pass'
+  | 'starter_mumbai'
+  | 'cash_pocket'
+  | 'cash_vault'
+  | 'cash_kingpin'
+  | 'drop_armory'
+  | 'drop_bribe'
+  | 'drop_bullet'
+  | 'drop_suv'
+  | 'drop_chopper';
+
+export interface StorePack {
+  id: StorePackId;
+  category: Exclude<StoreCategory, 'all'>;
+  title: string;
+  subtitle: string;
+  priceInr: number;
+  priceUsdLabel: string;
+  coinCost?: number;
+  oneTime?: boolean;
+  featured?: boolean;
+  tag?: string;
+  cashBonus?: number;
+  coinsBonus?: number;
+  vehicleDrop?: 'bullet' | 'suv' | 'helicopter';
+  highlights: string[];
+}
+
+export interface StoreReceipt {
+  orderId: string;
+  packId: StorePackId;
+  title: string;
+  method: 'sandbox_iap' | 'bharat_coins' | 'stripe_card';
+  paidLabel: string;
+  summary: string;
+  timestamp: string;
+}
+
+export const STORE_PACKS: StorePack[] = [
+  {
+    id: 'vip_gold_pass',
+    category: 'passes',
+    title: 'Bharat Gold VIP Pass',
+    subtitle: 'Permanent Account Upgrade',
+    priceInr: 299,
+    priceUsdLabel: '$3.49',
+    oneTime: true,
+    featured: true,
+    tag: 'Permanent Pass',
+    cashBonus: 50000,
+    coinsBonus: 150,
+    highlights: [
+      '2× Stamina Regeneration Rate',
+      '+25% Bonus Cash on Takedowns',
+      'Full 100 Armor & Extra Ammo on Respawn',
+      '₹50,000 Cash + 150 Coins Sign-On Bonus',
+    ],
+  },
+  {
+    id: 'starter_mumbai',
+    category: 'passes',
+    title: 'Streets of Bharat Starter Pack',
+    subtitle: 'One-Time Launch Bundle',
+    priceInr: 89,
+    priceUsdLabel: '$0.99',
+    oneTime: true,
+    tag: 'Best Value',
+    cashBonus: 25000,
+    coinsBonus: 150,
+    highlights: [
+      '₹25,000 Street Cash',
+      '150 Bharat Coins',
+      'Full 100 Armor & Tactical Ammo Pack',
+    ],
+  },
+  {
+    id: 'cash_pocket',
+    category: 'currency',
+    title: 'Bazaar Cash Pouch',
+    subtitle: 'Instant Cash & Coin Top-Up',
+    priceInr: 49,
+    priceUsdLabel: '$0.59',
+    cashBonus: 15000,
+    coinsBonus: 60,
+    highlights: [
+      '₹15,000 Street Cash',
+      '60 Bharat Coins',
+    ],
+  },
+  {
+    id: 'cash_vault',
+    category: 'currency',
+    title: 'Marine Drive Vault Chest',
+    subtitle: 'Mid-Tier Treasury Bundle',
+    priceInr: 149,
+    priceUsdLabel: '$1.79',
+    tag: 'Popular',
+    cashBonus: 65000,
+    coinsBonus: 220,
+    highlights: [
+      '₹65,000 Street Cash',
+      '220 Bharat Coins',
+    ],
+  },
+  {
+    id: 'cash_kingpin',
+    category: 'currency',
+    title: 'Kingpin Treasury Crate',
+    subtitle: 'High-Roller City Fortune',
+    priceInr: 449,
+    priceUsdLabel: '$4.99',
+    tag: 'Max Fortune',
+    cashBonus: 250000,
+    coinsBonus: 750,
+    highlights: [
+      '₹2,50,000 Street Cash',
+      '750 Bharat Coins',
+    ],
+  },
+  {
+    id: 'drop_armory',
+    category: 'drops',
+    title: 'Kingpin Armory Drop',
+    subtitle: 'Full Combat Refill',
+    priceInr: 59,
+    priceUsdLabel: '$0.69',
+    coinCost: 80,
+    highlights: [
+      '100 Health, 100 Armor & 100% Stamina',
+      '+60 Pistol, +120 AK-47 & +6 RPG Rounds',
+    ],
+  },
+  {
+    id: 'drop_bribe',
+    category: 'drops',
+    title: 'Commissioner Clean Slate',
+    subtitle: 'Instant Police Clearance',
+    priceInr: 39,
+    priceUsdLabel: '$0.49',
+    coinCost: 50,
+    highlights: [
+      'Clears All 5 Wanted Stars Immediately',
+      'Restores 100 Health',
+    ],
+  },
+  {
+    id: 'drop_bullet',
+    category: 'drops',
+    title: 'Royal Bullet 350 Drop',
+    subtitle: 'Instant Motorcycle Delivery',
+    priceInr: 69,
+    priceUsdLabel: '$0.79',
+    coinCost: 90,
+    vehicleDrop: 'bullet',
+    highlights: [
+      'Drops a Royal Bullet 350 Beside You',
+      '100% Vehicle Durability',
+    ],
+  },
+  {
+    id: 'drop_suv',
+    category: 'drops',
+    title: 'Desi Scorpio SUV Drop',
+    subtitle: 'Instant SUV Delivery',
+    priceInr: 99,
+    priceUsdLabel: '$1.19',
+    coinCost: 130,
+    vehicleDrop: 'suv',
+    highlights: [
+      'Drops a Desi Scorpio SUV Beside You',
+      'High-Durability Street Cruiser',
+    ],
+  },
+  {
+    id: 'drop_chopper',
+    category: 'drops',
+    title: 'Garuda Chopper Air-Drop',
+    subtitle: 'Instant Helicopter Delivery',
+    priceInr: 179,
+    priceUsdLabel: '$1.99',
+    coinCost: 240,
+    vehicleDrop: 'helicopter',
+    highlights: [
+      'Drops a Garuda Utility Chopper Nearby',
+      'Ready for Immediate Liftoff',
+    ],
+  },
+];
+
 export interface HudSnapshot {
   phase: GamePhase;
   cityId: CityId;
@@ -480,11 +667,22 @@ export interface HudSnapshot {
   maxHealth: number;
   armor: number;
   maxArmor: number;
+  stamina: number;
+  maxStamina: number;
+  isSprinting: boolean;
+  staminaExhausted: boolean;
   money: number;
   bankBalance: number;
   bankLoan: number;
   bankHeistCooldownSec: number;
   bankNotice: string | null;
+  bharatCoins: number;
+  vipUnlocked: boolean;
+  ownedStorePacks: StorePackId[];
+  storeOpen: boolean;
+  storeNotice: string | null;
+  lastStoreReceipt: StoreReceipt | null;
+  storeReceipts: StoreReceipt[];
   wantedLevel: number;
   wantedCooldownPct: number;
   activeWeapon: WeaponId;
@@ -528,4 +726,5 @@ export interface HudSnapshot {
   crosshairSpread: number;
   hitMarkerAlpha: number;
   damageFlashAlpha: number;
+  story: StoryHudState;
 }

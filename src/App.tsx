@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BombayGameEngine } from './game/engine';
-import { CITY_ORDER, CityId, GamePhase, GraphicsQuality, HudSnapshot, WeaponId } from './types/game';
+import {
+  GamePhase,
+  GraphicsQuality,
+  HudSnapshot,
+  STORE_PACKS,
+  StorePackId,
+  StoreReceipt,
+  WeaponId,
+} from './types/game';
+import { STORY_MISSIONS, StoryMissionId } from './types/story';
 import { HudOverlay } from './components/HudOverlay';
 import { GameModals } from './components/GameModals';
 import { ShopModal } from './components/ShopModal';
+import { StoreModal } from './components/StoreModal';
 import { TouchControls } from './components/TouchControls';
 import { MapModal } from './components/MapModal';
+import { CutsceneOverlay } from './components/CutsceneOverlay';
+import { MissionResultOverlay, StoryMenuModal } from './components/StoryMenuModal';
 
 function detectInitialTouchMode(): boolean {
   if (typeof window === 'undefined') return false;
@@ -22,6 +34,9 @@ export default function App() {
   const [phase, setPhase] = useState<GamePhase>('title');
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [isTouchMode, setIsTouchMode] = useState<boolean>(detectInitialTouchMode);
+  const [storyMenuOpen, setStoryMenuOpen] = useState<boolean>(false);
+  const [externalReceipt, setExternalReceipt] = useState<StoreReceipt | null>(null);
+  const [externalNotice, setExternalNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -39,17 +54,112 @@ export default function App() {
     };
     window.addEventListener('touchstart', enableTouchOnFirstTap, { once: true, passive: true });
 
+    let cancelled = false;
+    const params = new URLSearchParams(window.location.search);
+    const checkoutStatus = params.get('checkout_status');
+    const sessionId = params.get('session_id');
+
+    if (checkoutStatus === 'success' && sessionId) {
+      window.history.replaceState({}, '', window.location.pathname);
+      fetch(`/api/payments/verify-session?session_id=${encodeURIComponent(sessionId)}`)
+        .then(async (res) => {
+          const payload = (await res.json()) as {
+            verified?: boolean;
+            packId?: string;
+            sessionId?: string;
+            amountPaidInr?: number;
+            error?: string;
+          };
+          if (cancelled) return;
+          if (!res.ok || !payload.verified || !payload.packId || !payload.sessionId) {
+            setExternalNotice(payload.error || 'Card checkout verification could not be completed.');
+            engine.openStore();
+            return;
+          }
+          const validPack = STORE_PACKS.find((p) => p.id === payload.packId);
+          if (!validPack) {
+            setExternalNotice('Verified payment referenced an unknown store bundle.');
+            engine.openStore();
+            return;
+          }
+          const receipt = engine.creditVerifiedCardPurchase(
+            validPack.id,
+            payload.sessionId,
+            typeof payload.amountPaidInr === 'number' ? payload.amountPaidInr : validPack.priceInr,
+          );
+          if (receipt) {
+            setExternalReceipt(receipt);
+          } else {
+            setExternalNotice(`${validPack.title} was already credited for this session.`);
+          }
+          engine.openStore();
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setExternalNotice('Unable to verify card checkout return with server.');
+          engine.openStore();
+        });
+    } else if (checkoutStatus === 'cancelled') {
+      window.history.replaceState({}, '', window.location.pathname);
+      window.setTimeout(() => {
+        if (cancelled) return;
+        setExternalNotice('Card checkout was cancelled. No charge was made.');
+        engine.openStore();
+      }, 0);
+    }
+
     return () => {
+      cancelled = true;
       window.removeEventListener('touchstart', enableTouchOnFirstTap);
       engine.dispose();
       engineRef.current = null;
     };
   }, []);
 
-  const handleStart = useCallback(() => engineRef.current?.startGame(), []);
+  const handleStart = useCallback(() => {
+    setStoryMenuOpen(false);
+    engineRef.current?.startGame();
+  }, []);
+  const handleStartStory = useCallback(() => {
+    setStoryMenuOpen(false);
+    engineRef.current?.startCampaignFromMenu();
+  }, []);
+  const handleStartMission = useCallback((missionId: StoryMissionId) => {
+    setStoryMenuOpen(false);
+    engineRef.current?.startStoryMission(missionId);
+  }, []);
+  const handleOpenStoryMenu = useCallback(() => {
+    setStoryMenuOpen(true);
+  }, []);
+  const handleCloseStoryMenu = useCallback(() => {
+    setStoryMenuOpen(false);
+  }, []);
+  const handleAdvanceCutscene = useCallback(() => {
+    engineRef.current?.advanceCutscene();
+  }, []);
+  const handleSkipCutscene = useCallback(() => {
+    engineRef.current?.skipCutscene();
+  }, []);
+  const handleRetryMission = useCallback(() => {
+    engineRef.current?.retryStoryMission();
+  }, []);
+  const handleContinueNextMission = useCallback(() => {
+    engineRef.current?.continueNextStoryMission();
+  }, []);
+  const handleDismissMissionResult = useCallback(() => {
+    engineRef.current?.dismissMissionResult();
+  }, []);
+  const handleExitStoryMode = useCallback(() => {
+    engineRef.current?.exitStoryMode();
+  }, []);
+
   const handleResume = useCallback(() => engineRef.current?.resumeGame(), []);
   const handleRestart = useCallback(() => engineRef.current?.restartGame(), []);
   const handlePause = useCallback(() => engineRef.current?.pauseGame(), []);
+  const handleMainMenu = useCallback(() => {
+    setStoryMenuOpen(false);
+    engineRef.current?.goToMainMenu();
+  }, []);
   const handleSelectWeapon = useCallback((id: WeaponId) => engineRef.current?.selectWeapon(id), []);
   const handleToggleMute = useCallback(() => {
     engineRef.current?.toggleMute();
@@ -60,17 +170,9 @@ export default function App() {
   const handleCycleLighting = useCallback(() => {
     engineRef.current?.cycleLightingPreset();
   }, []);
-  const handleSelectCity = useCallback((cityId: CityId) => {
-    engineRef.current?.switchCity(cityId);
-  }, []);
   const handleSetGraphicsQuality = useCallback((quality: GraphicsQuality) => {
     engineRef.current?.setGraphicsQuality(quality);
   }, []);
-  const handleCycleCity = useCallback(() => {
-    const currentId = hud?.cityId ?? 'mumbai';
-    const nextId = CITY_ORDER[(CITY_ORDER.indexOf(currentId) + 1) % CITY_ORDER.length];
-    engineRef.current?.switchCity(nextId);
-  }, [hud?.cityId]);
   const handleToggleTouchMode = useCallback(() => {
     setIsTouchMode((prev) => !prev);
   }, []);
@@ -127,6 +229,9 @@ export default function App() {
   const handleVirtualFire = useCallback((firing: boolean) => {
     engineRef.current?.setVirtualFire(firing);
   }, []);
+  const handleVirtualSprint = useCallback((sprinting: boolean) => {
+    engineRef.current?.setVirtualSprint(sprinting);
+  }, []);
   const handleToggleAim = useCallback(() => {
     engineRef.current?.toggleAimZoom();
   }, []);
@@ -163,12 +268,46 @@ export default function App() {
   const handleTogglePointerLock = useCallback(() => {
     engineRef.current?.togglePointerLock();
   }, []);
+  const handleOpenStore = useCallback(() => {
+    engineRef.current?.openStore();
+  }, []);
+  const handleCloseStore = useCallback(() => {
+    engineRef.current?.closeStore();
+  }, []);
+  const handlePurchaseStorePack = useCallback(
+    (packId: StorePackId, method: 'sandbox_iap' | 'bharat_coins') =>
+      engineRef.current?.purchaseStorePack(packId, method) ?? null,
+    [],
+  );
+  const handleClearExternalAlerts = useCallback(() => {
+    setExternalReceipt(null);
+    setExternalNotice(null);
+  }, []);
+
+  const mainMissions = STORY_MISSIONS.filter((m) => !m.isPostGame);
+  const completedMainCount = hud
+    ? mainMissions.filter((m) => hud.story.completedMissionIds.includes(m.id)).length
+    : 0;
+
+  const activeMissionResult = hud?.story.missionResult ?? null;
+  const hasNextStoryMission = (() => {
+    if (!activeMissionResult) return false;
+    const idx = STORY_MISSIONS.findIndex((m) => m.id === activeMissionResult.missionId);
+    if (idx < 0 || idx + 1 >= STORY_MISSIONS.length) return false;
+    return !STORY_MISSIONS[idx + 1].isPostGame;
+  })();
+
+  const isOverlayBlockingControls = Boolean(
+    storyMenuOpen || hud?.story.cutscene || hud?.story.missionResult,
+  );
 
   const showFreeCursorCrosshair =
     phase === 'playing' &&
     Boolean(hud) &&
+    !isOverlayBlockingControls &&
     !hud?.activeShop &&
     !hud?.mapOpen &&
+    !hud?.storeOpen &&
     !hud?.pointerLocked &&
     !isTouchMode &&
     !hud?.inVehicle;
@@ -192,34 +331,64 @@ export default function App() {
           onToggleMute={handleToggleMute}
           onToggleRadio={handleToggleRadio}
           onCycleLighting={handleCycleLighting}
-          onCycleCity={handleCycleCity}
+          onOpenStoryMenu={handleOpenStoryMenu}
+          onExitStoryMode={handleExitStoryMode}
           onToggleTouchMode={handleToggleTouchMode}
           onOpenMap={handleOpenMap}
+          onOpenStore={handleOpenStore}
           onTogglePointerLock={handleTogglePointerLock}
           onInteract={handleInteract}
           onPause={handlePause}
+          onMainMenu={handleMainMenu}
+        />
+      )}
+
+      {/* In-Engine 3D Cutscene Letterbox & Dialogue Overlay */}
+      {phase === 'playing' && hud?.story.cutscene && (
+        <CutsceneOverlay
+          cutscene={hud.story.cutscene}
+          onAdvance={handleAdvanceCutscene}
+          onSkip={handleSkipCutscene}
+        />
+      )}
+
+      {/* Story Mission Passed / Failed Result Card */}
+      {phase === 'playing' && activeMissionResult && (
+        <MissionResultOverlay
+          result={activeMissionResult}
+          hasNextMission={hasNextStoryMission}
+          onNextMission={handleContinueNextMission}
+          onRetryMission={handleRetryMission}
+          onContinueFreeRoam={handleDismissMissionResult}
         />
       )}
 
       {/* Mobile / Tablet Dual-Thumb Controls */}
-      {phase === 'playing' && hud && isTouchMode && (
-        <TouchControls
-          hud={hud}
-          onVirtualMove={handleVirtualMove}
-          onVirtualDrive={handleVirtualDrive}
-          onVirtualClimb={handleVirtualClimb}
-          onVirtualFire={handleVirtualFire}
-          onLookDelta={handleLookDelta}
-          onToggleAim={handleToggleAim}
-          onJump={handleJump}
-          onReload={handleReload}
-          onInteract={handleInteract}
-          onHorn={handleHorn}
-        />
-      )}
+      {phase === 'playing' &&
+        hud &&
+        isTouchMode &&
+        !isOverlayBlockingControls &&
+        !hud.storeOpen &&
+        !hud.mapOpen &&
+        !hud.activeShop && (
+          <TouchControls
+            hud={hud}
+            onVirtualMove={handleVirtualMove}
+            onVirtualDrive={handleVirtualDrive}
+            onVirtualClimb={handleVirtualClimb}
+            onVirtualFire={handleVirtualFire}
+            onVirtualSprint={handleVirtualSprint}
+            onLookDelta={handleLookDelta}
+            onToggleAim={handleToggleAim}
+            onJump={handleJump}
+            onReload={handleReload}
+            onInteract={handleInteract}
+            onHorn={handleHorn}
+          />
+        )}
 
-      {/* Interactive City, Airport & Ocean Map Menu */}
-      {phase === 'playing' && hud?.mapOpen && (
+      {/* Interactive Mumbai City, Airport & Harbour Map Menu */}
+      {phase === 'playing' && hud?.mapOpen && !hud.story.cutscene && (
         <MapModal
           hud={hud}
           onSetWaypoint={handleSetWaypoint}
@@ -230,7 +399,7 @@ export default function App() {
       )}
 
       {/* Gun Shop, Car Shop, Paan Healing Kiosk & City Bank Modal */}
-      {phase === 'playing' && hud?.activeShop && (
+      {phase === 'playing' && hud?.activeShop && !hud.story.cutscene && (
         <ShopModal
           hud={hud}
           onBuyGunItem={handleBuyGunItem}
@@ -244,17 +413,48 @@ export default function App() {
       {/* Title / Pause / Wasted Modals */}
       <GameModals
         phase={phase}
-        cityId={hud?.cityId ?? 'mumbai'}
         money={hud?.money ?? 0}
+        bharatCoins={hud?.bharatCoins ?? 100}
+        vipUnlocked={hud?.vipUnlocked ?? false}
         kills={hud?.kills ?? 0}
         graphicsQuality={hud?.graphicsQuality ?? 'auto'}
         effectiveGraphicsTier={hud?.effectiveGraphicsTier ?? 'high'}
-        onSelectCity={handleSelectCity}
+        completedMissionCount={completedMainCount}
+        totalMainMissions={mainMissions.length}
+        storyModeActive={hud?.story.storyModeActive ?? false}
+        activeMissionTitle={hud?.story.missionTitle ?? ''}
         onSetGraphicsQuality={handleSetGraphicsQuality}
+        onStartStory={handleStartStory}
+        onOpenStoryMenu={handleOpenStoryMenu}
         onStart={handleStart}
         onResume={handleResume}
         onRestart={handleRestart}
+        onRetryMission={handleRetryMission}
+        onMainMenu={handleMainMenu}
+        onOpenStore={handleOpenStore}
       />
+
+      {/* Mumbai: Maximum City 14-Chapter Story Selector Modal */}
+      {hud && (
+        <StoryMenuModal
+          open={storyMenuOpen}
+          story={hud.story}
+          onStartMission={handleStartMission}
+          onClose={handleCloseStoryMenu}
+        />
+      )}
+
+      {/* Mumbai Marketplace Microtransactions & Card Checkout Modal */}
+      {phase !== 'wasted' && hud?.storeOpen && (
+        <StoreModal
+          hud={hud}
+          externalReceipt={externalReceipt}
+          externalNotice={externalNotice}
+          onClearExternalAlerts={handleClearExternalAlerts}
+          onPurchase={handlePurchaseStorePack}
+          onClose={handleCloseStore}
+        />
+      )}
     </div>
   );
 }
