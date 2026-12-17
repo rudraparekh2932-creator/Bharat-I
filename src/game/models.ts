@@ -23,6 +23,21 @@ export type CharacterPreset =
   | 'kabir'
   | 'rathore'
   | 'nair'
+  | 'aarav'
+  | 'kavya'
+  | 'jk_modi'
+  | 'nikhil'
+  | 'ananya'
+  | 'matt_thomas'
+  | 'arjun'
+  | 'meenu'
+  | 'pk_nair'
+  | 'karthik'
+  | 'divya'
+  | 'suri_reddy'
+  | 'kabir_verma'
+  | 'rhea'
+  | 'dk_bansal'
   | 'mercenary'
   | 'pedestrian'
   | 'police';
@@ -1435,26 +1450,65 @@ export function buildCharacterModel(
   const effectivePreset: CharacterPreset =
     preset ?? (role === 'player' ? 'rony' : role === 'police' ? 'police' : 'pedestrian');
 
+  const isJournalist =
+    effectivePreset === 'meera' ||
+    effectivePreset === 'kavya' ||
+    effectivePreset === 'ananya' ||
+    effectivePreset === 'meenu' ||
+    effectivePreset === 'divya' ||
+    effectivePreset === 'rhea';
+
+  const isBoss =
+    effectivePreset === 'rathore' ||
+    effectivePreset === 'jk_modi' ||
+    effectivePreset === 'matt_thomas' ||
+    effectivePreset === 'pk_nair' ||
+    effectivePreset === 'suri_reddy' ||
+    effectivePreset === 'dk_bansal';
+
+  const isLeadRacer =
+    effectivePreset === 'rony' ||
+    effectivePreset === 'kabir' ||
+    effectivePreset === 'aarav' ||
+    effectivePreset === 'nikhil' ||
+    effectivePreset === 'arjun' ||
+    effectivePreset === 'karthik' ||
+    effectivePreset === 'kabir_verma';
+
   const isPoliceLook = effectivePreset === 'police' || effectivePreset === 'nair';
   const isFemaleLook =
-    effectivePreset === 'meera' ||
+    isJournalist ||
     effectivePreset === 'nair' ||
     (effectivePreset === 'pedestrian' && Math.random() < 0.42);
 
-  const skinMat =
-    effectivePreset === 'rony' || effectivePreset === 'kabir'
-      ? pool.playerSkinMat
-      : effectivePreset === 'meera' || effectivePreset === 'nair'
-        ? pool.npcSkinMats[0]
-        : effectivePreset === 'rathore'
-          ? pool.npcSkinMats[1]
-          : pool.npcSkinMats[Math.floor(Math.random() * pool.npcSkinMats.length)];
+  const skinMat = isLeadRacer
+    ? pool.playerSkinMat
+    : isJournalist || effectivePreset === 'nair'
+      ? pool.npcSkinMats[0]
+      : isBoss
+        ? pool.npcSkinMats[1]
+        : pool.npcSkinMats[Math.floor(Math.random() * pool.npcSkinMats.length)];
 
   const presetShirtHex: Partial<Record<CharacterPreset, number>> = {
-    rony: 0x262932, // Gritty charcoal street-racing jacket
-    meera: 0x0f766e, // Investigative journalist teal blazer
+    rony: 0x262932, // Mumbai courier charcoal jacket
+    aarav: 0xb45309, // Ahmedabad SG Night Crew amber jacket
+    nikhil: 0x0e7490, // Kochi Canal Runners sea-cyan jacket
+    arjun: 0x15803d, // Thiruvananthapuram Coastline Riders forest jacket
+    karthik: 0xbe185d, // Chennai Marina Drift crimson-magenta jacket
+    kabir_verma: 0x1d4ed8, // New Delhi Ring Road Syndicate cobalt jacket
     kabir: 0x991b1b, // Sea Link Outlaws crimson motorsport jacket
-    rathore: 0x1e2430, // Executive slate-charcoal syndicate suit
+    meera: 0x0f766e, // Investigative press teal blazer
+    kavya: 0x4338ca, // Investigative press indigo blazer
+    ananya: 0x047857, // Investigative press emerald blazer
+    meenu: 0x7c2d12, // Investigative press terracotta blazer
+    divya: 0x6d28d9, // Investigative press plum blazer
+    rhea: 0x0369a1, // Investigative press slate-sky blazer
+    rathore: 0x1e2430, // Aegis executive slate suit
+    jk_modi: 0x44403c, // Aegis executive warm stone suit
+    matt_thomas: 0x1e3a5f, // Aegis executive maritime navy suit
+    pk_nair: 0x3b1d2a, // Aegis executive burgundy suit
+    suri_reddy: 0x292524, // Aegis executive espresso suit
+    dk_bansal: 0x111827, // Aegis National Chief obsidian suit
     nair: 0xb0925c, // Crime Branch khaki officer tunic
     mercenary: 0x2a313a, // Tactical syndicate slate shirt
   };
@@ -1465,25 +1519,24 @@ export function buildCharacterModel(
     (role === 'police' ? 0xb89c68 : 0x456982);
 
   const pantsMat =
-    effectivePreset === 'rony'
+    effectivePreset === 'rony' || effectivePreset === 'kabir_verma'
       ? pool.playerPantsMat
       : isPoliceLook
         ? pool.policePantsMat
-        : effectivePreset === 'rathore' || effectivePreset === 'mercenary'
+        : isBoss || effectivePreset === 'mercenary'
           ? pool.pantsMats[0]
-          : effectivePreset === 'meera'
+          : isJournalist
             ? pool.pantsMats[1]
             : isBeachGoer
               ? pool.pantsMats[Math.random() < 0.65 ? 4 : 2]
               : pool.pantsMats[Math.floor(Math.random() * 4)];
 
   const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.68 });
-  const hairMat =
-    effectivePreset === 'rathore'
-      ? pool.hairMats[2]
-      : effectivePreset === 'rony' || effectivePreset === 'meera' || effectivePreset === 'kabir' || effectivePreset === 'nair'
-        ? pool.hairMats[0]
-        : pool.hairMats[Math.floor(Math.random() * (isPoliceLook ? 2 : pool.hairMats.length))];
+  const hairMat = isBoss
+    ? pool.hairMats[2]
+    : isLeadRacer || isJournalist || effectivePreset === 'nair'
+      ? pool.hairMats[0]
+      : pool.hairMats[Math.floor(Math.random() * (isPoliceLook ? 2 : pool.hairMats.length))];
   const shoeMat = pool.shoeMat;
 
   const heightScale =
@@ -1491,7 +1544,7 @@ export function buildCharacterModel(
       ? 0.94 + Math.random() * 0.11
       : isFemaleLook
         ? 0.96
-        : effectivePreset === 'rathore'
+        : isBoss
           ? 1.03
           : 1.0;
   const buildScale =
@@ -1531,13 +1584,13 @@ export function buildCharacterModel(
       rankR.position.x = 0.14;
       root.add(rankL, rankR);
     }
-  } else if (effectivePreset === 'rathore') {
+  } else if (isBoss) {
     const tie = new THREE.Mesh(g.tiePlate, pool.hatRibbonMat);
     tie.position.set(0, 1.18, 0.128);
     const collar = new THREE.Mesh(g.collarTrim, pool.collarWhiteMat);
     collar.position.set(0, 1.4, 0.01);
     root.add(tie, collar);
-  } else if (effectivePreset === 'meera') {
+  } else if (isJournalist) {
     const pressCard = new THREE.Mesh(g.lanyardCard, pool.collarWhiteMat);
     pressCard.position.set(0.07, 1.16, 0.135);
     const pressBadge = new THREE.Mesh(g.badgePlate, pool.badgeGoldMat);
@@ -1545,7 +1598,7 @@ export function buildCharacterModel(
     const collar = new THREE.Mesh(g.collarTrim, pool.collarWhiteMat);
     collar.position.set(0, 1.4, 0.01);
     root.add(pressCard, pressBadge, collar);
-  } else if (effectivePreset === 'rony') {
+  } else if (isLeadRacer) {
     const teeCollar = new THREE.Mesh(g.collarTrim, pool.collarWhiteMat);
     teeCollar.position.set(0, 1.4, 0.012);
     const buckle = new THREE.Mesh(g.badgePlate, pool.badgeGoldMat);
@@ -1686,6 +1739,8 @@ export function buildCharacterModel(
   // Sunglasses
   const wearsShades =
     effectivePreset === 'kabir' ||
+    effectivePreset === 'karthik' ||
+    effectivePreset === 'dk_bansal' ||
     effectivePreset === 'mercenary' ||
     (isBeachGoer && Math.random() < 0.45) ||
     (effectivePreset === 'police' && Math.random() < 0.3) ||
@@ -1700,16 +1755,16 @@ export function buildCharacterModel(
     head.add(lensL, lensR, bridge);
   }
 
-  // Facial hair for Rony, Kabir, Rathore, police & male pedestrians
+  // Facial hair for Rony, Kabir, Bosses, police & male pedestrians
   const hasMustache =
     effectivePreset === 'kabir' ||
-    effectivePreset === 'rathore' ||
+    effectivePreset === 'suri_reddy' ||
+    isBoss ||
     (effectivePreset === 'police' && Math.random() < 0.72) ||
     (effectivePreset === 'pedestrian' && !isFemaleLook && Math.random() < 0.5);
   const hasBeard =
-    effectivePreset === 'rony' ||
-    effectivePreset === 'kabir' ||
-    effectivePreset === 'rathore' ||
+    isLeadRacer ||
+    isBoss ||
     (effectivePreset === 'pedestrian' && !isFemaleLook && Math.random() < 0.36);
 
   if (hasMustache) {
@@ -1749,7 +1804,7 @@ export function buildCharacterModel(
     hair.rotation.x = -0.18;
     head.add(hair);
 
-    if (effectivePreset === 'meera' || (effectivePreset === 'pedestrian' && isFemaleLook && !isBeachGoer && Math.random() < 0.72)) {
+    if (isJournalist || (effectivePreset === 'pedestrian' && isFemaleLook && !isBeachGoer && Math.random() < 0.72)) {
       const bun = new THREE.Mesh(g.hairBun, hairMat);
       bun.position.set(0, 0.01, -0.145);
       head.add(bun);

@@ -13,7 +13,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { CITY_CONFIGS, HudSnapshot } from '../types/game';
+import { CITY_CONFIGS, CityId, HudSnapshot } from '../types/game';
 
 interface MapModalProps {
   hud: HudSnapshot;
@@ -34,13 +34,142 @@ interface QuickDestination {
   category: 'landmark' | 'shop' | 'sea' | 'beach' | 'air';
 }
 
-const MUMBAI_CENTER = {
-  name: 'Bazaar Chowk · Worli Hub',
-  sub: 'Central Plaza & Sea Link Corridor',
-  spawnX: -8,
-  spawnZ: 18,
-  centerX: 0,
-  centerZ: 0,
+const CITY_CENTERS: Record<
+  CityId,
+  {
+    name: string;
+    sub: string;
+    spawnX: number;
+    spawnZ: number;
+    centerX: number;
+    centerZ: number;
+    suburbs: { id: string; label: string; sublabel: string; x: number; z: number }[];
+    labels: [string, number, number][];
+  }
+> = {
+  mumbai: {
+    name: 'Bazaar Chowk · Worli Hub',
+    sub: 'Central Plaza & Sea Link Corridor',
+    spawnX: -8,
+    spawnZ: 18,
+    centerX: 0,
+    centerZ: 0,
+    suburbs: [
+      { id: 'bandra-west', label: 'Andheri West · Link Rd', sublabel: 'Western Metro Express', x: -480, z: -460 },
+      { id: 'thane-north', label: 'Thane · Eastern Express', sublabel: 'North-East Metropolis', x: 560, z: -860 },
+      { id: 'vashi-east', label: 'Navi Mumbai · Vashi', sublabel: 'Eastern Harbor Corridor', x: 780, z: -260 },
+    ],
+    labels: [
+      ['BORIVALI · NORTH', -480, -860],
+      ['THANE EXPRESS', 560, -860],
+      ['ANDHERI WEST', -480, -460],
+      ['NAVI MUMBAI · VASHI', 780, -260],
+      ['WORLI KOLIWADA', -86, 86],
+      ['BAZAAR CHOWK', 0, 0],
+    ],
+  },
+  ahmedabad: {
+    name: 'Manek Chowk · Sabarmati',
+    sub: 'Heritage Core & Riverfront Plaza',
+    spawnX: 0,
+    spawnZ: 14,
+    centerX: 0,
+    centerZ: 0,
+    suburbs: [
+      { id: 'sg-hwy', label: 'SG Highway · Prahlad Nagar', sublabel: 'Western Business Express', x: -480, z: -260 },
+      { id: 'gift-city', label: 'GIFT City · Gandhinagar', sublabel: 'North Financial Corridor', x: 560, z: -860 },
+      { id: 'naroda', label: 'Naroda · Eastern Ring', sublabel: 'East Industrial Metro', x: 780, z: -460 },
+    ],
+    labels: [
+      ['CHANDKHEDA · MOTERA', -480, -860],
+      ['GIFT CITY', 560, -860],
+      ['SG HIGHWAY', -480, -260],
+      ['NARODA RING RD', 780, -460],
+      ['SABARMATI RIVERFRONT', 0, 88],
+      ['MANEK CHOWK', 0, 0],
+    ],
+  },
+  kochi: {
+    name: 'Ernakulam Marine Drive',
+    sub: 'Backwater Plaza & Harbor Hub',
+    spawnX: 0,
+    spawnZ: 16,
+    centerX: 0,
+    centerZ: 0,
+    suburbs: [
+      { id: 'aluva', label: 'Aluva · Edappally Bypass', sublabel: 'Northern Highway Corridor', x: -280, z: -860 },
+      { id: 'kakkanad', label: 'Kakkanad · Infopark IT', sublabel: 'Eastern Tech Hub', x: 780, z: -460 },
+      { id: 'vypeen', label: 'Vypeen · Willingdon Link', sublabel: 'Western Backwater Strip', x: -480, z: -260 },
+    ],
+    labels: [
+      ['EDAPPALLY BYPASS', -280, -860],
+      ['KAKKANAD INFOPARK', 780, -460],
+      ['VYPEEN LINK', -480, -260],
+      ['FORT KOCHI', -86, 86],
+      ['MARINE DRIVE', 0, 0],
+    ],
+  },
+  delhi: {
+    name: 'India Gate · Kartavya Path',
+    sub: 'Central Vista & Connaught Hub',
+    spawnX: 0,
+    spawnZ: 16,
+    centerX: 0,
+    centerZ: 0,
+    suburbs: [
+      { id: 'rohini', label: 'Rohini · Outer Ring Rd', sublabel: 'North-West Metro Sector', x: -480, z: -860 },
+      { id: 'dwarka', label: 'Dwarka · Dhaula Kuan', sublabel: 'South-West Expressway', x: -680, z: -260 },
+      { id: 'noida', label: 'Noida Link · Mayur Vihar', sublabel: 'Eastern NCR Sector', x: 780, z: -460 },
+    ],
+    labels: [
+      ['ROHINI · OUTER RING', -480, -860],
+      ['CIVIL LINES', 560, -860],
+      ['DWARKA EXPRESS', -680, -260],
+      ['NOIDA LINK', 780, -460],
+      ['YAMUNA GHAT', 0, 88],
+      ['INDIA GATE · CP', 0, 0],
+    ],
+  },
+  chennai: {
+    name: 'Mylapore · Lighthouse Circle',
+    sub: 'Anna Salai & Marina Coast',
+    spawnX: 0,
+    spawnZ: 14,
+    centerX: 0,
+    centerZ: 0,
+    suburbs: [
+      { id: 'anna-nagar', label: 'Anna Nagar · Koyambedu', sublabel: 'North-West Roundtana', x: -480, z: -860 },
+      { id: 'guindy', label: 'Guindy · Porur Junction', sublabel: 'Western Industrial Loop', x: -480, z: -260 },
+      { id: 'omr-it', label: 'OMR IT Expressway · Adyar', sublabel: 'Eastern Tech Corridor', x: 780, z: -460 },
+    ],
+    labels: [
+      ['ANNA NAGAR', -480, -860],
+      ['GUINDY LOOP', -480, -260],
+      ['OMR IT CORRIDOR', 780, -460],
+      ['MARINA PROMENADE', 0, 88],
+      ['MYLAPORE', 0, 0],
+    ],
+  },
+  thiruvananthapuram: {
+    name: 'East Fort · Secretariat Square',
+    sub: 'Royal Core & Kovalam Coast',
+    spawnX: 0,
+    spawnZ: 14,
+    centerX: 0,
+    centerZ: 0,
+    suburbs: [
+      { id: 'technopark', label: 'Technopark · Kazhakootam', sublabel: 'North IT Expressway', x: -480, z: -860 },
+      { id: 'kowdiar', label: 'Kowdiar · Museum Ave', sublabel: 'Central Capital Boulevard', x: 340, z: -460 },
+      { id: 'vizhinjam', label: 'Vizhinjam · Coastal Hwy', sublabel: 'Western Port Link', x: -680, z: -260 },
+    ],
+    labels: [
+      ['TECHNOPARK', -480, -860],
+      ['KOWDIAR AVENUE', 340, -460],
+      ['VIZHINJAM HWY', -680, -260],
+      ['KOVALAM COAST', 0, 88],
+      ['EAST FORT', 0, 0],
+    ],
+  },
 };
 
 export function MapModal({
@@ -52,10 +181,19 @@ export function MapModal({
 }: MapModalProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [filter, setFilter] = useState<MapFilter>('all');
-  const [zoom, setZoom] = useState<number>(2.15);
-  const [pan, setPan] = useState<{ x: number; z: number }>({ x: 52, z: 18 });
+  const [mobileView, setMobileView] = useState<'map' | 'locations'>('map');
+  const [zoom, setZoom] = useState<number>(0.55);
+  const [pan, setPan] = useState<{ x: number; z: number }>({ x: 60, z: -380 });
   const [hoverCoords, setHoverCoords] = useState<{ x: number; z: number } | null>(null);
   const [travelNotice, setTravelNotice] = useState<string | null>(null);
+  const [canvasTick, setCanvasTick] = useState<number>(0);
+
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ active: boolean; startDist: number; startZoom: number }>({
+    active: false,
+    startDist: 1,
+    startZoom: 0.55,
+  });
 
   const dragRef = useRef<{
     active: boolean;
@@ -69,22 +207,31 @@ export function MapModal({
     moved: false,
     startX: 0,
     startY: 0,
-    origPanX: 52,
-    origPanZ: 18,
+    origPanX: 60,
+    origPanZ: -380,
   });
 
-  const cityCfg = CITY_CONFIGS.mumbai;
+  const cityCfg = CITY_CONFIGS[hud.cityId];
+  const cityCenter = CITY_CENTERS[hud.cityId];
 
   const destinations = useMemo<QuickDestination[]>(() => {
     const items: QuickDestination[] = [
       {
         id: 'center',
-        label: MUMBAI_CENTER.name,
-        sublabel: MUMBAI_CENTER.sub,
-        x: MUMBAI_CENTER.spawnX,
-        z: MUMBAI_CENTER.spawnZ,
+        label: cityCenter.name,
+        sublabel: cityCenter.sub,
+        x: cityCenter.spawnX,
+        z: cityCenter.spawnZ,
         category: 'landmark',
       },
+      ...cityCenter.suburbs.map((s) => ({
+        id: `sub-${s.id}`,
+        label: s.label,
+        sublabel: s.sublabel,
+        x: s.x,
+        z: s.z,
+        category: 'landmark' as const,
+      })),
       ...hud.shops.map((s) => ({
         id: `shop-${s.kind}-${s.interactX}-${s.interactZ}`,
         label: s.name,
@@ -128,14 +275,22 @@ export function MapModal({
       {
         id: 'airport',
         label: `${cityCfg.airportName} (${cityCfg.airportCode})`,
-        sublabel: 'Runway 09/27 · Planes & Chopper',
+        sublabel: '624m International Strip · Planes & Chopper',
         x: hud.airportCoords.x - 24,
         z: hud.airportCoords.z,
         category: 'air',
       },
     ];
     return items;
-  }, [hud.shops, hud.beaches, hud.airportCoords.x, hud.airportCoords.z, cityCfg]);
+  }, [hud.shops, hud.beaches, hud.airportCoords.x, hud.airportCoords.z, cityCfg, cityCenter]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setCanvasTick((t) => t + 1));
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, [mobileView]);
 
   // Draw Interactive City + Airport + Ocean Map Canvas
   useEffect(() => {
@@ -146,8 +301,9 @@ export function MapModal({
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const rect = canvas.getBoundingClientRect();
-    const w = Math.max(320, Math.floor(rect.width));
-    const h = Math.max(240, Math.floor(rect.height));
+    if (rect.width < 10 || rect.height < 10) return;
+    const w = Math.max(240, Math.floor(rect.width));
+    const h = Math.max(200, Math.floor(rect.height));
     if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
@@ -185,26 +341,28 @@ export function MapModal({
       }
     }
 
-    // 3. Urban Land Grid Block Backdrop (-118..worldMaxX, -118..118)
-    const landX0 = toSx(-118);
-    const landY0 = toSy(-118);
-    const landW = (hud.worldMaxX + 118) * zoom;
-    const landH = (118 + 118) * zoom;
+    // 3. Multi-Kilometer Urban Land Grid Block Backdrop (worldMinX..worldMaxX, worldMinZ..118)
+    const landX0 = toSx(hud.worldMinX);
+    const landY0 = toSy(hud.worldMinZ);
+    const landW = (hud.worldMaxX - hud.worldMinX) * zoom;
+    const landH = (118 - hud.worldMinZ) * zoom;
     ctx.fillStyle = cityCfg.groundMapColor;
     ctx.fillRect(landX0, landY0, landW, landH);
 
-    // Subtle map grid lines every 40m
+    // Subtle map grid lines every 100m
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
     ctx.lineWidth = 1;
-    for (let gx = -160; gx <= 280; gx += 40) {
+    for (let gx = -1000; gx <= hud.worldMaxX + 100; gx += 100) {
       const sx = toSx(gx);
+      if (sx < 0 || sx > w) continue;
       ctx.beginPath();
       ctx.moveTo(sx, 0);
       ctx.lineTo(sx, h);
       ctx.stroke();
     }
-    for (let gz = -160; gz <= 240; gz += 40) {
+    for (let gz = -1200; gz <= 400; gz += 100) {
       const sy = toSy(gz);
+      if (sy < 0 || sy > h) continue;
       ctx.beginPath();
       ctx.moveTo(0, sy);
       ctx.lineTo(w, sy);
@@ -278,18 +436,19 @@ export function MapModal({
       ctx.strokeRect(bx, by, bw, bd);
     }
 
-    // 6. Mumbai District / Zone Labels
+    // 6. City District & Metro Zone Labels
     ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const zoneLabels: [string, number, number, string][] = [
-      ['LOWER PAREL · SHAKTI', -88, -68, 'rgba(244, 240, 230, 0.7)'],
-      ['BANDRA · LINKING RD', 78, -68, 'rgba(244, 240, 230, 0.7)'],
-      ['WORLI KOLIWADA', -86, 86, 'rgba(244, 240, 230, 0.72)'],
-      ['BALLARD ESTATE · FORT', 84, 34, 'rgba(244, 240, 230, 0.7)'],
-      ['BAZAAR CHOWK', MUMBAI_CENTER.centerX, MUMBAI_CENTER.centerZ, 'rgba(244, 240, 230, 0.76)'],
-      [`${cityCfg.airportCode} AIRPORT`, 188, -96, 'rgba(147, 197, 253, 0.85)'],
-      [cityCfg.waterLabel.toUpperCase(), 0, 175, 'rgba(125, 211, 252, 0.7)'],
+      ...cityCenter.labels.map(([txt, lx, lz]): [string, number, number, string] => [
+        txt,
+        lx,
+        lz,
+        'rgba(244, 240, 230, 0.74)',
+      ]),
+      [`${cityCfg.airportCode} AIRPORT`, 204, -196, 'rgba(147, 197, 253, 0.85)'],
+      [cityCfg.waterLabel.toUpperCase(), 40, 220, 'rgba(125, 211, 252, 0.72)'],
       ['WEST DOCK', -55, 144, 'rgba(253, 224, 71, 0.8)'],
       ['EAST DOCK', 55, 144, 'rgba(253, 224, 71, 0.8)'],
       ...hud.beaches
@@ -518,7 +677,7 @@ export function MapModal({
     }
 
     ctx.restore();
-  }, [hud, filter, zoom, pan, cityCfg]);
+  }, [hud, filter, zoom, pan, cityCfg, cityCenter, canvasTick]);
 
   const screenToWorld = (clientX: number, clientY: number): { x: number; z: number } | null => {
     const canvas = canvasRef.current;
@@ -533,6 +692,21 @@ export function MapModal({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      pinchRef.current = {
+        active: true,
+        startDist: Math.max(10, dist),
+        startZoom: zoom,
+      };
+      dragRef.current.active = false;
+      dragRef.current.moved = true;
+      return;
+    }
+
     dragRef.current = {
       active: true,
       moved: false,
@@ -544,24 +718,43 @@ export function MapModal({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (pinchRef.current.active && activePointersRef.current.size >= 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const nextZoom = Math.max(
+        0.32,
+        Math.min(5.2, Number((pinchRef.current.startZoom * (dist / pinchRef.current.startDist)).toFixed(2))),
+      );
+      setZoom(nextZoom);
+      return;
+    }
+
     const world = screenToWorld(e.clientX, e.clientY);
     if (world) setHoverCoords(world);
 
     if (!dragRef.current.active) return;
     const dx = e.clientX - dragRef.current.startX;
     const dy = e.clientY - dragRef.current.startY;
-    if (Math.hypot(dx, dy) > 5) {
+    if (Math.hypot(dx, dy) > 6) {
       dragRef.current.moved = true;
     }
     setPan({
-      x: Math.max(-180, Math.min(280, dragRef.current.origPanX - dx / zoom)),
-      z: Math.max(-160, Math.min(240, dragRef.current.origPanZ - dy / zoom)),
+      x: Math.max(hud.worldMinX - 80, Math.min(hud.worldMaxX + 80, dragRef.current.origPanX - dx / zoom)),
+      z: Math.max(hud.worldMinZ - 80, Math.min(420, dragRef.current.origPanZ - dy / zoom)),
     });
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size < 2) {
+      pinchRef.current.active = false;
+    }
     if (!dragRef.current.active) return;
-    const wasClick = !dragRef.current.moved;
+    const wasClick = !dragRef.current.moved && activePointersRef.current.size === 0;
     dragRef.current.active = false;
     if (wasClick) {
       const world = screenToWorld(e.clientX, e.clientY);
@@ -573,17 +766,17 @@ export function MapModal({
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     const factor = e.deltaY < 0 ? 1.15 : 0.87;
-    setZoom((z) => Math.max(1.05, Math.min(5.2, Number((z * factor).toFixed(2)))));
+    setZoom((z) => Math.max(0.32, Math.min(5.2, Number((z * factor).toFixed(2)))));
   };
 
   const handleCenterOnPlayer = () => {
     setPan({ x: hud.playerX, z: hud.playerZ });
-    setZoom(2.4);
+    setZoom(1.65);
   };
 
   const handleResetView = () => {
-    setPan({ x: 52, z: 18 });
-    setZoom(2.15);
+    setPan({ x: 60, z: -380 });
+    setZoom(0.45);
   };
 
   const triggerFastTravel = (dest: QuickDestination) => {
@@ -598,92 +791,128 @@ export function MapModal({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#090b0e]/85 p-3 sm:p-6">
-      <div className="flex h-[90dvh] w-full max-w-6xl flex-col overflow-hidden rounded border border-white/15 bg-[#12161c] shadow-2xl">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#090b0e]/85 p-2 sm:p-6 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div className="flex h-[94dvh] sm:h-[90dvh] w-full max-w-6xl flex-col overflow-hidden rounded border border-white/15 bg-[#12161c] shadow-2xl">
         {/* Header Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0e1116] px-4 py-3">
-          <div className="flex items-center gap-3">
-            <Compass className="h-5 w-5 text-[#e6b347]" />
-            <div>
-              <h2 className="text-sm sm:text-base font-black tracking-widest text-[#f4f0e6] uppercase">
-                {cityCfg.name} City &amp; Harbour Atlas
-              </h2>
-              <div className="text-[11px] text-[#9ea6b2]">
-                Click anywhere on map to place GPS Waypoint · Drag to pan · Scroll to zoom
+        <div className="flex flex-col gap-2 border-b border-white/10 bg-[#0e1116] px-3.5 py-2.5 sm:px-4 sm:py-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+              <Compass className="h-5 w-5 shrink-0 text-[#e6b347]" />
+              <div className="min-w-0">
+                <h2 className="truncate text-xs sm:text-base font-black tracking-widest text-[#f4f0e6] uppercase">
+                  {cityCfg.name} Atlas
+                </h2>
+                <div className="truncate text-[10px] sm:text-[11px] text-[#9ea6b2]">
+                  {hud.story.storyModeActive ? '6-City Story Mode' : 'Free Play (No Story)'} · Tap to mark GPS · Drag/Pinch
+                </div>
               </div>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(['all', 'hubs', 'vehicles'] as MapFilter[]).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFilter(f)}
-                className={`rounded border px-2.5 py-1 text-[11px] font-bold tracking-wider uppercase cursor-pointer ${
-                  filter === f
-                    ? 'border-[#e6b347] bg-[#2a2212] text-[#f4c554]'
-                    : 'border-white/15 bg-[#161b22] text-[#b4bcc7] hover:bg-[#1e242e]'
-                }`}
-              >
-                {f === 'all' ? 'All' : f === 'hubs' ? 'Shops & Docks' : 'Air & Sea'}
-              </button>
-            ))}
 
             <button
               type="button"
               onClick={onClose}
-              className="ml-2 flex items-center gap-1.5 rounded border border-white/20 bg-[#1c2129] px-3 py-1.5 text-xs font-bold tracking-wider text-[#f4f0e6] uppercase hover:bg-[#272e3a] cursor-pointer"
+              className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded border border-white/20 bg-[#1c2129] px-3 py-1.5 text-xs font-bold tracking-wider text-[#f4f0e6] uppercase hover:bg-[#272e3a] cursor-pointer"
             >
-              <X className="h-3.5 w-3.5 text-[#e6b347]" />
-              <span>Close [G / Esc]</span>
+              <X className="h-4 w-4 text-[#e6b347]" />
+              <span className="hidden sm:inline">Close [G / Esc]</span>
+              <span className="sm:hidden">Close</span>
             </button>
+          </div>
+
+          {/* Filters + Mobile View Switcher */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="no-scrollbar touch-pan-x flex flex-1 items-center gap-1.5 overflow-x-auto">
+              {(['all', 'hubs', 'vehicles'] as MapFilter[]).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setFilter(f)}
+                  className={`min-h-[44px] shrink-0 rounded border px-3 py-1.5 text-[11px] font-bold tracking-wider uppercase cursor-pointer whitespace-nowrap ${
+                    filter === f
+                      ? 'border-[#e6b347] bg-[#2a2212] text-[#f4c554]'
+                      : 'border-white/15 bg-[#161b22] text-[#b4bcc7] hover:bg-[#1e242e]'
+                  }`}
+                >
+                  {f === 'all' ? 'All' : f === 'hubs' ? 'Shops & Docks' : 'Air & Sea'}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex lg:hidden shrink-0 items-center gap-1 rounded border border-white/15 bg-[#141820] p-0.5">
+              <button
+                type="button"
+                onClick={() => setMobileView('map')}
+                className={`min-h-[44px] rounded px-3 text-[11px] font-bold uppercase cursor-pointer ${
+                  mobileView === 'map'
+                    ? 'bg-[#e6b347] text-[#111317]'
+                    : 'text-[#b4bcc7]'
+                }`}
+              >
+                Map
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileView('locations')}
+                className={`min-h-[44px] rounded px-3 text-[11px] font-bold uppercase cursor-pointer ${
+                  mobileView === 'locations'
+                    ? 'bg-[#e6b347] text-[#111317]'
+                    : 'text-[#b4bcc7]'
+                }`}
+              >
+                Fast Travel
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Main Atlas Split Layout */}
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           {/* Interactive Map Canvas */}
-          <div className="relative min-h-[280px] flex-1 bg-[#101419]">
+          <div
+            className={`relative min-h-0 flex-1 bg-[#101419] ${
+              mobileView === 'map' ? 'flex' : 'hidden lg:flex'
+            }`}
+          >
             <canvas
               ref={canvasRef}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
               onWheel={handleWheel}
               className="h-full w-full cursor-crosshair touch-none block"
             />
 
             {/* Top-Left Legend Overlay */}
-            <div className="pointer-events-none absolute top-3 left-3 flex flex-wrap gap-3 rounded border border-white/12 bg-[#0e1116]/90 px-3 py-1.5 text-[10px] font-semibold tracking-wider text-[#d5cec0] uppercase">
-              <span className="flex items-center gap-1.5">
-                <span className="inline-block h-2.5 w-2.5 bg-white rotate-45" /> You
+            <div className="pointer-events-none absolute top-2.5 left-2.5 max-w-[calc(100%-20px)] flex flex-wrap gap-x-2.5 gap-y-1 rounded border border-white/12 bg-[#0e1116]/90 px-2.5 py-1.5 text-[9px] sm:text-[10px] font-semibold tracking-wider text-[#d5cec0] uppercase">
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2 w-2 bg-white rotate-45" /> You
               </span>
-              <span className="flex items-center gap-1.5">
-                <span className="inline-block h-2.5 w-2.5 bg-[#facc15] rotate-45" /> Waypoint
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2 w-2 bg-[#facc15] rotate-45" /> GPS
               </span>
-              <span className="flex items-center gap-1.5 text-[#f59e0b]">◎ Story Target</span>
-              <span className="flex items-center gap-1.5 text-[#ef4444]">● Hostile</span>
-              <span className="flex items-center gap-1.5 text-[#38bdf8]">✈ Plane</span>
-              <span className="flex items-center gap-1.5 text-[#2dd4bf]">H Chopper</span>
-              <span className="flex items-center gap-1.5 text-[#22d3ee]">◆ Speedboat</span>
+              <span className="flex items-center gap-1 text-[#f59e0b]">◎ Story</span>
+              <span className="flex items-center gap-1 text-[#ef4444]">● Hostile</span>
+              <span className="hidden sm:flex items-center gap-1 text-[#38bdf8]">✈ Plane</span>
+              <span className="hidden sm:flex items-center gap-1 text-[#2dd4bf]">H Chopper</span>
+              <span className="hidden sm:flex items-center gap-1 text-[#22d3ee]">◆ Boat</span>
             </div>
 
             {/* Bottom-Left Coordinates & Waypoint Bar */}
-            <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-2">
+            <div className="absolute bottom-16 left-3 sm:bottom-3 max-w-[calc(100%-24px)] sm:max-w-[calc(100%-230px)] flex flex-wrap items-center gap-1.5">
               {hoverCoords && (
-                <div className="rounded border border-white/12 bg-[#0e1116]/92 px-2.5 py-1 text-[11px] font-mono tabular-nums text-[#cfd5de]">
+                <div className="hidden sm:block rounded border border-white/12 bg-[#0e1116]/92 px-2.5 py-1 text-[11px] font-mono tabular-nums text-[#cfd5de]">
                   X {hoverCoords.x} · Z {hoverCoords.z}
                 </div>
               )}
               {hud.waypoint && (
-                <div className="flex items-center gap-2 rounded border border-[#facc15]/45 bg-[#1e1a0f]/95 px-2.5 py-1 text-[11px] font-semibold text-[#fde047]">
-                  <Navigation className="h-3 w-3" />
-                  <span>{hud.waypoint.label}</span>
+                <div className="flex items-center gap-1.5 rounded border border-[#facc15]/45 bg-[#1e1a0f]/95 pl-2.5 pr-1 py-0.5 text-[11px] font-semibold text-[#fde047]">
+                  <Navigation className="h-3 w-3 shrink-0" />
+                  <span className="truncate max-w-[140px] sm:max-w-none">{hud.waypoint.label}</span>
                   <button
                     type="button"
                     onClick={onClearWaypoint}
-                    className="ml-1 text-[#fca5a5] hover:text-white cursor-pointer font-bold"
+                    className="min-h-[36px] px-2 text-[#fca5a5] hover:text-white cursor-pointer font-bold"
                   >
                     Clear
                   </button>
@@ -691,28 +920,30 @@ export function MapModal({
               )}
             </div>
 
-            {/* Bottom-Right Map Zoom & Center Controls */}
+            {/* Bottom-Right Map Zoom & Center Controls (>=44px touch targets) */}
             <div className="absolute bottom-3 right-3 flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setZoom((z) => Math.min(5.2, Number((z * 1.2).toFixed(2))))}
-                className="flex h-9 w-9 items-center justify-center rounded border border-white/15 bg-[#0e1116]/92 text-[#f4f0e6] hover:bg-[#1e242e] cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center rounded border border-white/15 bg-[#0e1116]/92 text-[#f4f0e6] hover:bg-[#1e242e] cursor-pointer"
                 title="Zoom In"
+                aria-label="Zoom In"
               >
                 <ZoomIn className="h-4 w-4" />
               </button>
               <button
                 type="button"
-                onClick={() => setZoom((z) => Math.max(1.05, Number((z * 0.82).toFixed(2))))}
-                className="flex h-9 w-9 items-center justify-center rounded border border-white/15 bg-[#0e1116]/92 text-[#f4f0e6] hover:bg-[#1e242e] cursor-pointer"
+                onClick={() => setZoom((z) => Math.max(0.32, Number((z * 0.82).toFixed(2))))}
+                className="flex h-11 w-11 items-center justify-center rounded border border-white/15 bg-[#0e1116]/92 text-[#f4f0e6] hover:bg-[#1e242e] cursor-pointer"
                 title="Zoom Out"
+                aria-label="Zoom Out"
               >
                 <ZoomOut className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 onClick={handleCenterOnPlayer}
-                className="flex h-9 items-center gap-1 rounded border border-white/15 bg-[#0e1116]/92 px-2.5 text-[11px] font-bold tracking-wider text-[#f4f0e6] uppercase hover:bg-[#1e242e] cursor-pointer"
+                className="flex h-11 items-center gap-1 rounded border border-white/15 bg-[#0e1116]/92 px-3 text-[11px] font-bold tracking-wider text-[#f4f0e6] uppercase hover:bg-[#1e242e] cursor-pointer"
                 title="Center on Player"
               >
                 <MapPin className="h-3.5 w-3.5 text-[#e6b347]" />
@@ -721,8 +952,9 @@ export function MapModal({
               <button
                 type="button"
                 onClick={handleResetView}
-                className="flex h-9 w-9 items-center justify-center rounded border border-white/15 bg-[#0e1116]/92 text-[#f4f0e6] hover:bg-[#1e242e] cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center rounded border border-white/15 bg-[#0e1116]/92 text-[#f4f0e6] hover:bg-[#1e242e] cursor-pointer"
                 title="Reset Map View"
+                aria-label="Reset Map View"
               >
                 <RotateCcw className="h-4 w-4" />
               </button>
@@ -730,7 +962,11 @@ export function MapModal({
           </div>
 
           {/* Right Sidebar: Key Hubs, Docks, Helipads & Fast Travel */}
-          <div className="flex w-full lg:w-80 shrink-0 flex-col border-t lg:border-t-0 lg:border-l border-white/10 bg-[#101318]">
+          <div
+            className={`min-h-0 flex-1 lg:flex-initial w-full lg:w-80 shrink-0 flex-col border-t lg:border-t-0 lg:border-l border-white/10 bg-[#101318] ${
+              mobileView === 'locations' ? 'flex' : 'hidden lg:flex'
+            }`}
+          >
             <div className="border-b border-white/10 px-4 py-2.5 flex items-center justify-between">
               <span className="text-[11px] font-bold tracking-widest text-[#e6b347] uppercase">
                 Locations &amp; Fast Travel
@@ -748,7 +984,7 @@ export function MapModal({
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+            <div className="touch-pan-y flex-1 overflow-y-auto p-3 space-y-2">
               {destinations.map((dest) => {
                 const isBankDest = dest.id.startsWith('shop-bank');
                 const Icon =
@@ -779,7 +1015,7 @@ export function MapModal({
                 return (
                   <div
                     key={dest.id}
-                    className="rounded border border-white/10 bg-[#161a21] p-2.5 space-y-2"
+                    className="rounded border border-white/10 bg-[#161a21] p-3 space-y-2.5"
                   >
                     <div className="flex items-start gap-2">
                       <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconCol}`} />
@@ -793,15 +1029,16 @@ export function MapModal({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
                           setPan({ x: dest.x, z: dest.z });
                           setZoom(2.7);
                           onSetWaypoint(dest.x, dest.z, dest.label);
+                          setMobileView('map');
                         }}
-                        className="flex-1 rounded border border-white/15 bg-[#1e232c] py-1 text-[10px] font-bold tracking-wider text-[#e9e3d5] uppercase hover:bg-[#2a313d] cursor-pointer"
+                        className="min-h-[44px] flex-1 rounded border border-white/15 bg-[#1e232c] py-2 text-[11px] font-bold tracking-wider text-[#e9e3d5] uppercase hover:bg-[#2a313d] cursor-pointer"
                       >
                         Set Waypoint
                       </button>
@@ -809,7 +1046,7 @@ export function MapModal({
                         type="button"
                         disabled={hud.wantedLevel > 0}
                         onClick={() => triggerFastTravel(dest)}
-                        className={`flex-1 rounded py-1 text-[10px] font-black tracking-wider uppercase ${
+                        className={`min-h-[44px] flex-1 rounded py-2 text-[11px] font-black tracking-wider uppercase ${
                           hud.wantedLevel > 0
                             ? 'bg-white/10 text-[#6e7682] cursor-not-allowed'
                             : 'bg-[#e6b347] text-[#111317] hover:bg-[#f2c65e] cursor-pointer'

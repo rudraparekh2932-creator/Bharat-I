@@ -124,8 +124,9 @@ export function TouchControls({
     (clientX: number, clientY: number) => {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const cx = Math.max(58, Math.min(vw * 0.45, clientX));
-      const cy = Math.min(vh - 58, Math.max(vh * 0.42, clientY));
+      const edgePad = vw < 400 ? 48 : 56;
+      const cx = Math.max(edgePad, Math.min(vw * 0.44, clientX));
+      const cy = Math.min(vh - edgePad, Math.max(vh * 0.42, clientY));
       joyCenter.current = { x: cx, y: cy };
       setJoyOrigin({ x: cx, y: cy });
       setJoyActive(true);
@@ -236,16 +237,24 @@ export function TouchControls({
       }
     };
 
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        resetAllInputs();
+      }
+    };
+
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerEnd);
     window.addEventListener('pointercancel', handlePointerEnd);
     window.addEventListener('blur', resetAllInputs);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerEnd);
       window.removeEventListener('pointercancel', handlePointerEnd);
       window.removeEventListener('blur', resetAllInputs);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [updateJoystick, endJoystick, syncHeldActions, resetAllInputs, onLookDelta]);
 
@@ -278,7 +287,7 @@ export function TouchControls({
       {!hud.inVehicle ? (
         <div
           ref={joyPadRef}
-          className="pointer-events-auto fixed bottom-0 left-0 h-[42vh] max-h-[230px] w-[42vw] max-w-[210px] touch-none"
+          className="pointer-events-auto fixed bottom-0 left-0 h-[38vh] max-h-[210px] w-[38vw] max-w-[195px] touch-none"
           onPointerDown={(e) => {
             if (e.pointerType === 'touch') return;
             e.preventDefault();
@@ -290,16 +299,23 @@ export function TouchControls({
           aria-label="Move Joystick"
         >
           <div
-            className="pointer-events-none fixed flex h-28 w-28 items-center justify-center rounded-full border border-white/25 bg-[#101215]/75 shadow-xl"
+            className="pointer-events-none fixed flex h-24 w-24 sm:h-28 sm:w-28 items-center justify-center rounded-full border border-white/25 bg-[#101215]/75 shadow-xl"
             style={
               joyActive && joyOrigin
-                ? { left: `${joyOrigin.x - 56}px`, top: `${joyOrigin.y - 56}px` }
-                : { left: '24px', bottom: '24px' }
+                ? {
+                    left: `${joyOrigin.x}px`,
+                    top: `${joyOrigin.y}px`,
+                    transform: 'translate(-50%, -50%)',
+                  }
+                : {
+                    left: 'max(14px, env(safe-area-inset-left))',
+                    bottom: 'max(16px, env(safe-area-inset-bottom))',
+                  }
             }
           >
-            <div className="pointer-events-none h-12 w-12 rounded-full border border-white/10" />
+            <div className="pointer-events-none h-10 w-10 sm:h-12 sm:w-12 rounded-full border border-white/10" />
             <div
-              className="pointer-events-none absolute h-11 w-11 rounded-full border border-[#f4d27a]/85 bg-[#e6b347]/90 shadow-lg"
+              className="pointer-events-none absolute h-10 w-10 sm:h-11 sm:w-11 rounded-full border border-[#f4d27a]/85 bg-[#e6b347]/90 shadow-lg"
               style={{
                 transform: `translate3d(${knobOffset.x}px, ${knobOffset.y}px, 0)`,
               }}
@@ -307,29 +323,29 @@ export function TouchControls({
           </div>
         </div>
       ) : (
-        <div className="pointer-events-auto fixed bottom-5 left-5 flex items-center gap-3 touch-none">
+        <div className="pointer-events-auto fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] flex items-center gap-2 sm:gap-3 touch-none">
           <button
             type="button"
-            className="flex h-15 w-15 touch-none items-center justify-center rounded-xl border border-white/20 bg-[#101215]/85 text-[#f3efe6] active:bg-[#e6b347] active:text-[#101215]"
+            className="flex h-13 w-13 sm:h-15 sm:w-15 touch-none items-center justify-center rounded-xl border border-white/20 bg-[#101215]/85 text-[#f3efe6] active:bg-[#e6b347] active:text-[#101215]"
             onPointerDown={startHoldButton('left')}
             aria-label="Steer Left"
           >
-            <ArrowLeft className="h-7 w-7 pointer-events-none" />
+            <ArrowLeft className="h-6 w-6 sm:h-7 sm:w-7 pointer-events-none" />
           </button>
           <button
             type="button"
-            className="flex h-15 w-15 touch-none items-center justify-center rounded-xl border border-white/20 bg-[#101215]/85 text-[#f3efe6] active:bg-[#e6b347] active:text-[#101215]"
+            className="flex h-13 w-13 sm:h-15 sm:w-15 touch-none items-center justify-center rounded-xl border border-white/20 bg-[#101215]/85 text-[#f3efe6] active:bg-[#e6b347] active:text-[#101215]"
             onPointerDown={startHoldButton('right')}
             aria-label="Steer Right"
           >
-            <ArrowRight className="h-7 w-7 pointer-events-none" />
+            <ArrowRight className="h-6 w-6 sm:h-7 sm:w-7 pointer-events-none" />
           </button>
         </div>
       )}
 
       {/* Bottom-Right Thumb Zone: Combat Actions OR Driving Pedals */}
       {!hud.inVehicle ? (
-        <div className="pointer-events-auto fixed bottom-5 right-5 flex flex-col items-end gap-2.5 touch-none">
+        <div className="pointer-events-auto fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(0.75rem,env(safe-area-inset-right))] flex flex-col items-end gap-2 touch-none">
           {hasInteract && (
             <button
               type="button"
@@ -361,7 +377,7 @@ export function TouchControls({
             </button>
           )}
 
-          <div className="flex items-end gap-2.5">
+          <div className="flex items-end gap-1.5 sm:gap-2.5">
             <div className="flex flex-col gap-2">
               <button
                 type="button"
@@ -393,12 +409,12 @@ export function TouchControls({
               </button>
             </div>
 
-            <div className="flex flex-col items-center gap-2">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-col items-end gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   onPointerDown={startHoldButton('sprint')}
-                  className={`flex h-11 px-3 touch-none items-center justify-center gap-1 rounded-full border text-[11px] font-extrabold tracking-wider uppercase shadow-md active:scale-95 ${
+                  className={`flex h-11 px-2.5 sm:px-3 touch-none items-center justify-center gap-1 rounded-full border text-[10px] sm:text-[11px] font-extrabold tracking-wider uppercase shadow-md active:scale-95 ${
                     sprintHeld || hud.isSprinting
                       ? 'border-[#e6b347] bg-[#e6b347] text-[#101215]'
                       : hud.staminaExhausted
@@ -408,7 +424,7 @@ export function TouchControls({
                   aria-label="Hold to Sprint"
                 >
                   <Zap className="h-3.5 w-3.5 pointer-events-none" />
-                  SPRINT
+                  <span>RUN</span>
                 </button>
                 <button
                   type="button"
@@ -417,14 +433,14 @@ export function TouchControls({
                     e.stopPropagation();
                     onJump();
                   }}
-                  className="flex h-11 px-4 touch-none items-center justify-center rounded-full border border-white/20 bg-[#101215]/85 text-[11px] font-bold tracking-wider text-[#f3efe6] uppercase shadow-md active:bg-white/20"
+                  className="flex h-11 px-3 sm:px-4 touch-none items-center justify-center rounded-full border border-white/20 bg-[#101215]/85 text-[10px] sm:text-[11px] font-bold tracking-wider text-[#f3efe6] uppercase shadow-md active:bg-white/20"
                 >
                   JUMP
                 </button>
               </div>
               <button
                 type="button"
-                className="flex h-16 w-16 touch-none items-center justify-center rounded-full border-2 border-[#f4d27a] bg-[#d9483b]/90 text-xs font-black tracking-wider text-white uppercase shadow-xl active:scale-95"
+                className="flex h-14 w-14 sm:h-16 sm:w-16 touch-none items-center justify-center rounded-full border-2 border-[#f4d27a] bg-[#d9483b]/90 text-xs font-black tracking-wider text-white uppercase shadow-xl active:scale-95"
                 onPointerDown={startHoldButton('fire')}
               >
                 {hud.activeWeapon === 'lathi' ? 'HIT' : 'FIRE'}
@@ -433,8 +449,8 @@ export function TouchControls({
           </div>
         </div>
       ) : (
-        <div className="pointer-events-auto fixed bottom-5 right-5 flex flex-col items-end gap-2.5 touch-none">
-          <div className="flex items-center gap-2">
+        <div className="pointer-events-auto fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(0.75rem,env(safe-area-inset-right))] flex flex-col items-end gap-2 touch-none">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onPointerDown={(e) => {
@@ -450,7 +466,7 @@ export function TouchControls({
             {hud.vehicleDomain === 'land' && (
               <button
                 type="button"
-                className="flex h-11 px-3 touch-none items-center justify-center rounded-lg border border-white/20 bg-[#101215]/85 text-[11px] font-bold tracking-wider text-[#f3efe6] uppercase active:bg-[#e6b347] active:text-[#101215]"
+                className="flex h-11 px-2.5 sm:px-3 touch-none items-center justify-center rounded-lg border border-white/20 bg-[#101215]/85 text-[11px] font-bold tracking-wider text-[#f3efe6] uppercase active:bg-[#e6b347] active:text-[#101215]"
                 onPointerDown={startHoldButton('drift')}
               >
                 DRIFT
@@ -473,7 +489,7 @@ export function TouchControls({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                className="flex h-12 w-16 touch-none items-center justify-center gap-1 rounded-xl border border-sky-400/45 bg-[#102230]/90 text-[11px] font-extrabold tracking-wider text-sky-200 uppercase active:bg-sky-500 active:text-[#0d1117]"
+                className="flex h-11 w-14 sm:h-12 sm:w-16 touch-none items-center justify-center gap-1 rounded-xl border border-sky-400/45 bg-[#102230]/90 text-[11px] font-extrabold tracking-wider text-sky-200 uppercase active:bg-sky-500 active:text-[#0d1117]"
                 onPointerDown={startHoldButton('climbDown')}
               >
                 <ArrowDown className="h-4 w-4 pointer-events-none" />
@@ -481,7 +497,7 @@ export function TouchControls({
               </button>
               <button
                 type="button"
-                className="flex h-12 w-16 touch-none items-center justify-center gap-1 rounded-xl border border-sky-400/45 bg-[#102230]/90 text-[11px] font-extrabold tracking-wider text-sky-200 uppercase active:bg-sky-500 active:text-[#0d1117]"
+                className="flex h-11 w-14 sm:h-12 sm:w-16 touch-none items-center justify-center gap-1 rounded-xl border border-sky-400/45 bg-[#102230]/90 text-[11px] font-extrabold tracking-wider text-sky-200 uppercase active:bg-sky-500 active:text-[#0d1117]"
                 onPointerDown={startHoldButton('climbUp')}
               >
                 <ArrowUp className="h-4 w-4 pointer-events-none" />
@@ -490,17 +506,17 @@ export function TouchControls({
             </div>
           )}
 
-          <div className="flex items-end gap-2.5">
+          <div className="flex items-end gap-2">
             <button
               type="button"
-              className="flex h-14 w-16 touch-none items-center justify-center rounded-xl border border-red-400/40 bg-[#2a1214]/90 text-xs font-extrabold tracking-wider text-red-200 uppercase active:bg-red-600 active:text-white"
+              className="flex h-13 w-14 sm:h-14 sm:w-16 touch-none items-center justify-center rounded-xl border border-red-400/40 bg-[#2a1214]/90 text-xs font-extrabold tracking-wider text-red-200 uppercase active:bg-red-600 active:text-white"
               onPointerDown={startHoldButton('brake')}
             >
               {hud.vehicleDomain === 'air' ? 'BRAKE' : 'REV'}
             </button>
             <button
               type="button"
-              className="flex h-16 w-18 touch-none items-center justify-center rounded-xl border border-[#84c47c]/60 bg-[#19331d]/95 text-xs font-black tracking-wider text-[#a7f3a0] uppercase shadow-xl active:bg-[#4ea854] active:text-[#101215]"
+              className="flex h-14 w-16 sm:h-16 sm:w-18 touch-none items-center justify-center rounded-xl border border-[#84c47c]/60 bg-[#19331d]/95 text-xs font-black tracking-wider text-[#a7f3a0] uppercase shadow-xl active:bg-[#4ea854] active:text-[#101215]"
               onPointerDown={startHoldButton('gas')}
             >
               {hud.vehicleDomain === 'air' ? 'THRUST' : 'GAS'}

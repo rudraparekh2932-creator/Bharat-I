@@ -1,11 +1,46 @@
 import { Car, Crosshair, Heart, Landmark, Shield, Siren, X } from 'lucide-react';
-import { HudSnapshot } from '../types/game';
+import { CityId, HudSnapshot } from '../types/game';
 
-const MUMBAI_SHOP_HEADERS = {
-  gun: 'Sharma Gun House',
-  car: 'Bombay Motors Showroom',
-  paan: 'Banarasi Paan Bhandar',
-  bank: 'Reserve Bank of Bombay',
+const SHOP_HEADERS_BY_CITY: Record<
+  CityId,
+  { gun: string; car: string; paan: string; bank: string }
+> = {
+  mumbai: {
+    gun: 'Sharma Gun House',
+    car: 'Bombay Motors Showroom',
+    paan: 'Banarasi Paan Bhandar',
+    bank: 'Reserve Bank of Bombay',
+  },
+  ahmedabad: {
+    gun: 'Patel Arms House',
+    car: 'Sabarmati Motors',
+    paan: 'Amdavadi Paan Darbar',
+    bank: 'Sabarmati State Bank',
+  },
+  kochi: {
+    gun: 'Fort Arms Cochin',
+    car: 'Malabar Motors Kochi',
+    paan: 'Kochi Betel & Paan',
+    bank: 'Travancore Cochin Bank',
+  },
+  delhi: {
+    gun: 'Capital Gun House',
+    car: 'Delhi Motors CP',
+    paan: 'Chandni Paan Bhandar',
+    bank: 'Reserve Bank of India',
+  },
+  chennai: {
+    gun: 'Marina Arms & Defence',
+    car: 'Madras Motors Anna Salai',
+    paan: 'Mylapore Betel & Paan',
+    bank: 'Madras Presidency Bank',
+  },
+  thiruvananthapuram: {
+    gun: 'Travancore Arms House',
+    car: 'Kowdiar Motors Kerala',
+    paan: 'Chalai Paan Bhandar',
+    bank: 'State Bank of Travancore',
+  },
 };
 
 interface ShopModalProps {
@@ -43,7 +78,7 @@ export function ShopModal({
   const isCar = shop === 'car';
   const isPaan = shop === 'paan';
   const isBank = shop === 'bank';
-  const shopNames = MUMBAI_SHOP_HEADERS;
+  const shopNames = SHOP_HEADERS_BY_CITY[hud.cityId] ?? SHOP_HEADERS_BY_CITY.mumbai;
 
   const headerBorder = isGun
     ? 'border-amber-500/40'
@@ -65,27 +100,37 @@ export function ShopModal({
   const fullArmor = hud.armor >= hud.maxArmor;
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/55 p-3 sm:p-4">
+    <div
+      className="fixed inset-0 z-30 flex items-center justify-center bg-black/55 p-2.5 sm:p-4"
+      style={{
+        paddingTop: 'max(0.625rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.625rem, env(safe-area-inset-left))',
+        paddingRight: 'max(0.625rem, env(safe-area-inset-right))',
+      }}
+      onClick={onClose}
+    >
       <div
-        className={`max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded border ${headerBorder} bg-[#101318] p-4 sm:p-5 text-[#f2eee4] shadow-2xl`}
+        className={`max-h-[90dvh] w-full max-w-lg overflow-y-auto touch-pan-y rounded border ${headerBorder} bg-[#101318] p-3.5 sm:p-5 text-[#f2eee4] shadow-2xl`}
+        onClick={(e) => e.stopPropagation()}
       >
         {/* Shop Header */}
-        <div className="flex items-start justify-between border-b border-white/10 pb-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded border border-white/15 bg-[#181c23]">
+        <div className="flex items-start justify-between gap-2 border-b border-white/10 pb-3">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-white/15 bg-[#181c23]">
               {isGun && <Crosshair className="h-5 w-5 text-amber-400" />}
               {isCar && <Car className="h-5 w-5 text-sky-400" />}
               {isPaan && <Heart className="h-5 w-5 text-emerald-400" />}
               {isBank && <Landmark className="h-5 w-5 text-yellow-300" />}
             </div>
-            <div>
-              <div className={`text-[10px] font-bold tracking-widest uppercase ${badgeColor}`}>
+            <div className="min-w-0">
+              <div className={`truncate text-[10px] font-bold tracking-widest uppercase ${badgeColor}`}>
                 {isGun && 'Weapons & Ammunition'}
                 {isCar && 'Showroom & Garage'}
                 {isPaan && 'Street Healing Kiosk · Alive Only'}
-                {isBank && 'Vault Savings · Loans · High-Stakes Heist'}
+                {isBank && 'Vault Savings · Loans · Heist'}
               </div>
-              <h2 className="text-lg font-black tracking-wide uppercase">
+              <h2 className="truncate text-base sm:text-lg font-black tracking-wide uppercase">
                 {isGun && shopNames.gun}
                 {isCar && shopNames.car}
                 {isPaan && shopNames.paan}
@@ -97,10 +142,12 @@ export function ShopModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex items-center gap-1 rounded border border-white/15 bg-[#191d24] px-2.5 py-1 text-xs font-bold text-[#c7c2b6] hover:bg-[#232933] cursor-pointer"
+            aria-label="Close Shop"
+            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded border border-white/15 bg-[#191d24] px-3 py-2 text-xs font-bold text-[#c7c2b6] hover:bg-[#232933] cursor-pointer"
           >
-            <X className="h-3.5 w-3.5" />
-            <span>CLOSE [E]</span>
+            <X className="h-4 w-4" />
+            <span className="hidden sm:inline">CLOSE [E]</span>
+            <span className="sm:hidden">CLOSE</span>
           </button>
         </div>
 
@@ -149,7 +196,7 @@ export function ShopModal({
                 onBuy={() => onBuyGunItem('ammo_rpg')}
               />
               <ShopRow
-                title="Kevlar Bulletproof Vest (Full 100 Armor)"
+                title={`Kevlar Bulletproof Vest (Full ${hud.maxArmor} Armor)`}
                 sub={fullArmor ? 'Armor already full' : 'Absorbs 65% of incoming gunfire'}
                 price={650}
                 money={hud.money}
@@ -243,9 +290,14 @@ export function ShopModal({
 
           {isBank && (
             <>
-              <div className="rounded border border-yellow-500/25 bg-yellow-950/25 px-3 py-2 text-[11px] font-medium text-yellow-100/90">
-                Bank deposits stay 100% safe when Wasted and earn +2% interest every 45 seconds.
-                {hud.bankLoan > 0 && ` Active loan balance: ₹${hud.bankLoan.toLocaleString('en-IN')}.`}
+              <div className="rounded border border-yellow-500/25 bg-yellow-950/25 px-3 py-2 text-[11px] font-medium text-yellow-100/90 space-y-1">
+                <div>
+                  Bank deposits stay 100% safe when Wasted and earn +2% interest every 45 seconds.
+                  {hud.bankLoan > 0 && ` Active loan balance: ₹${hud.bankLoan.toLocaleString('en-IN')}.`}
+                </div>
+                <div className="text-[10px] text-yellow-200/75">
+                  Fast Cash: Story Missions (₹4,500–₹50,000) · Rob Vault below (₹12,000–₹22,000) · Takedowns &amp; Drops · Cheat PAISA50 (+₹50,000).
+                </div>
               </div>
 
               {/* Deposit Controls */}
@@ -303,7 +355,7 @@ export function ShopModal({
               </div>
 
               {/* Credit Line / Loan */}
-              <div className="flex items-center justify-between gap-3 rounded border border-white/10 bg-[#171b22] px-3.5 py-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 rounded border border-white/10 bg-[#171b22] px-3.5 py-2.5">
                 <div>
                   <div className="text-sm font-bold text-[#f2eee4]">
                     {hud.bankLoan > 0 ? 'Repay Credit Loan' : 'Emergency Street Loan (+₹5,000)'}
@@ -319,7 +371,7 @@ export function ShopModal({
                     type="button"
                     disabled={hud.money + hud.bankBalance < hud.bankLoan}
                     onClick={() => onBankAction('repay_loan')}
-                    className={`min-h-[44px] min-w-[104px] rounded px-3 py-2 text-xs font-extrabold tracking-wider uppercase border tabular-nums ${
+                    className={`min-h-[44px] w-full sm:w-auto sm:min-w-[116px] shrink-0 rounded px-3 py-2 text-xs font-extrabold tracking-wider uppercase border tabular-nums ${
                       hud.money + hud.bankBalance < hud.bankLoan
                         ? 'border-white/10 bg-[#1e222a] text-[#6b7280] cursor-not-allowed'
                         : 'border-emerald-400/50 bg-emerald-400 text-[#0c1410] hover:bg-emerald-300 cursor-pointer'
@@ -331,7 +383,7 @@ export function ShopModal({
                   <button
                     type="button"
                     onClick={() => onBankAction('loan_5k')}
-                    className="min-h-[44px] min-w-[104px] rounded px-3 py-2 text-xs font-extrabold tracking-wider uppercase border border-sky-400/50 bg-sky-400 text-[#0c131a] hover:bg-sky-300 cursor-pointer tabular-nums"
+                    className="min-h-[44px] w-full sm:w-auto sm:min-w-[116px] shrink-0 rounded px-3 py-2 text-xs font-extrabold tracking-wider uppercase border border-sky-400/50 bg-sky-400 text-[#0c131a] hover:bg-sky-300 cursor-pointer tabular-nums"
                   >
                     Borrow ₹5,000
                   </button>
@@ -339,7 +391,7 @@ export function ShopModal({
               </div>
 
               {/* High-Stakes Armored Vault Heist */}
-              <div className="flex items-center justify-between gap-3 rounded border border-red-500/40 bg-red-950/35 px-3.5 py-3">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 rounded border border-red-500/40 bg-red-950/35 px-3.5 py-3">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-black text-red-200">
                     <Siren className="h-4 w-4 text-red-400" />
@@ -355,7 +407,7 @@ export function ShopModal({
                   type="button"
                   disabled={hud.bankHeistCooldownSec > 0}
                   onClick={() => onBankAction('rob_vault')}
-                  className={`min-h-[44px] min-w-[108px] rounded px-3 py-2 text-xs font-black tracking-wider uppercase border tabular-nums ${
+                  className={`min-h-[44px] w-full sm:w-auto sm:min-w-[116px] shrink-0 rounded px-3 py-2 text-xs font-black tracking-wider uppercase border tabular-nums ${
                     hud.bankHeistCooldownSec > 0
                       ? 'border-white/10 bg-[#1e222a] text-[#6b7280] cursor-not-allowed'
                       : 'border-red-400/70 bg-red-600 text-white hover:bg-red-500 cursor-pointer'
@@ -386,7 +438,7 @@ function BankBtn({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`min-h-[40px] rounded px-2.5 py-1.5 text-xs font-extrabold tracking-wider uppercase border tabular-nums ${
+      className={`min-h-[44px] rounded px-2 py-2 text-[11px] sm:text-xs font-extrabold tracking-wider uppercase border tabular-nums ${
         disabled
           ? 'border-white/10 bg-[#1e222a] text-[#6b7280] cursor-not-allowed'
           : 'border-yellow-400/50 bg-[#e6b347] text-[#101215] hover:bg-[#f0c25d] cursor-pointer'
@@ -420,8 +472,8 @@ function ShopRow({
   const blocked = Boolean(disabled) || !canAfford;
 
   return (
-    <div className="flex items-center justify-between gap-3 rounded border border-white/10 bg-[#171b22] px-3.5 py-2.5">
-      <div>
+    <div className="flex flex-col min-[380px]:flex-row min-[380px]:items-center min-[380px]:justify-between gap-2.5 sm:gap-3 rounded border border-white/10 bg-[#171b22] px-3.5 py-2.5">
+      <div className="min-w-0">
         <div className="text-sm font-bold text-[#f2eee4]">{title}</div>
         <div className="text-[11px] text-[#9aa3af]">{sub}</div>
       </div>
@@ -429,7 +481,7 @@ function ShopRow({
         type="button"
         disabled={blocked}
         onClick={onBuy}
-        className={`min-h-[44px] min-w-[92px] rounded px-3 py-2 text-xs font-extrabold tracking-wider uppercase border tabular-nums ${
+        className={`min-h-[44px] w-full min-[380px]:w-auto min-[380px]:min-w-[96px] shrink-0 rounded px-3 py-2 text-xs font-extrabold tracking-wider uppercase border tabular-nums ${
           blocked
             ? 'border-white/10 bg-[#1e222a] text-[#6b7280] cursor-not-allowed'
             : 'border-amber-400/50 bg-[#e6b347] text-[#101215] hover:bg-[#f0c25d] cursor-pointer'

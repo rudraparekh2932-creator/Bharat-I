@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BombayGameEngine } from './game/engine';
 import {
+  CITY_ORDER,
+  CityId,
   GamePhase,
   GraphicsQuality,
   HudSnapshot,
@@ -18,6 +20,7 @@ import { TouchControls } from './components/TouchControls';
 import { MapModal } from './components/MapModal';
 import { CutsceneOverlay } from './components/CutsceneOverlay';
 import { MissionResultOverlay, StoryMenuModal } from './components/StoryMenuModal';
+import { CheatCodesModal } from './components/CheatCodesModal';
 
 function detectInitialTouchMode(): boolean {
   if (typeof window === 'undefined') return false;
@@ -33,8 +36,10 @@ export default function App() {
   const engineRef = useRef<BombayGameEngine | null>(null);
   const [phase, setPhase] = useState<GamePhase>('title');
   const [hud, setHud] = useState<HudSnapshot | null>(null);
+  const hudRef = useRef<HudSnapshot | null>(null);
   const [isTouchMode, setIsTouchMode] = useState<boolean>(detectInitialTouchMode);
   const [storyMenuOpen, setStoryMenuOpen] = useState<boolean>(false);
+  const [cheatModalOpen, setCheatModalOpen] = useState<boolean>(false);
   const [externalReceipt, setExternalReceipt] = useState<StoreReceipt | null>(null);
   const [externalNotice, setExternalNotice] = useState<string | null>(null);
 
@@ -44,8 +49,16 @@ export default function App() {
 
     const engine = new BombayGameEngine(
       container,
-      (snapshot) => setHud(snapshot),
-      (nextPhase) => setPhase(nextPhase),
+      (snapshot) => {
+        hudRef.current = snapshot;
+        setHud(snapshot);
+      },
+      (nextPhase) => {
+        setPhase(nextPhase);
+        if (nextPhase === 'wasted') {
+          setCheatModalOpen(false);
+        }
+      },
     );
     engineRef.current = engine;
 
@@ -116,16 +129,37 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!cheatModalOpen && !storyMenuOpen) return;
+    const onModalKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (cheatModalOpen) setCheatModalOpen(false);
+        else if (storyMenuOpen) setStoryMenuOpen(false);
+      } else if ((e.code === 'Enter' || e.code === 'Space') && phase === 'title') {
+        if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement)) {
+          e.stopPropagation();
+        }
+      }
+    };
+    window.addEventListener('keydown', onModalKeyDown, true);
+    return () => window.removeEventListener('keydown', onModalKeyDown, true);
+  }, [cheatModalOpen, storyMenuOpen, phase]);
+
   const handleStart = useCallback(() => {
     setStoryMenuOpen(false);
+    setCheatModalOpen(false);
     engineRef.current?.startGame();
   }, []);
   const handleStartStory = useCallback(() => {
     setStoryMenuOpen(false);
+    setCheatModalOpen(false);
     engineRef.current?.startCampaignFromMenu();
   }, []);
   const handleStartMission = useCallback((missionId: StoryMissionId) => {
     setStoryMenuOpen(false);
+    setCheatModalOpen(false);
     engineRef.current?.startStoryMission(missionId);
   }, []);
   const handleOpenStoryMenu = useCallback(() => {
@@ -134,6 +168,25 @@ export default function App() {
   const handleCloseStoryMenu = useCallback(() => {
     setStoryMenuOpen(false);
   }, []);
+  const handleSelectCity = useCallback((id: CityId) => {
+    engineRef.current?.switchCity(id);
+  }, []);
+  const handleCycleCity = useCallback(() => {
+    const cur = hudRef.current?.cityId ?? 'mumbai';
+    const idx = CITY_ORDER.indexOf(cur);
+    const next = CITY_ORDER[(idx + 1) % CITY_ORDER.length];
+    engineRef.current?.switchCity(next);
+  }, []);
+  const handleOpenCheats = useCallback(() => {
+    setCheatModalOpen(true);
+  }, []);
+  const handleCloseCheats = useCallback(() => {
+    setCheatModalOpen(false);
+  }, []);
+  const handleActivateCheat = useCallback(
+    (codeOrId: string) => engineRef.current?.activateCheat(codeOrId) ?? null,
+    [],
+  );
   const handleAdvanceCutscene = useCallback(() => {
     engineRef.current?.advanceCutscene();
   }, []);
@@ -158,6 +211,7 @@ export default function App() {
   const handlePause = useCallback(() => engineRef.current?.pauseGame(), []);
   const handleMainMenu = useCallback(() => {
     setStoryMenuOpen(false);
+    setCheatModalOpen(false);
     engineRef.current?.goToMainMenu();
   }, []);
   const handleSelectWeapon = useCallback((id: WeaponId) => engineRef.current?.selectWeapon(id), []);
@@ -290,15 +344,17 @@ export default function App() {
     : 0;
 
   const activeMissionResult = hud?.story.missionResult ?? null;
-  const hasNextStoryMission = (() => {
-    if (!activeMissionResult) return false;
+  const nextStoryMission = (() => {
+    if (!activeMissionResult) return null;
     const idx = STORY_MISSIONS.findIndex((m) => m.id === activeMissionResult.missionId);
-    if (idx < 0 || idx + 1 >= STORY_MISSIONS.length) return false;
-    return !STORY_MISSIONS[idx + 1].isPostGame;
+    if (idx < 0 || idx + 1 >= STORY_MISSIONS.length) return null;
+    const next = STORY_MISSIONS[idx + 1];
+    return next.isPostGame ? null : next;
   })();
+  const hasNextStoryMission = Boolean(nextStoryMission);
 
   const isOverlayBlockingControls = Boolean(
-    storyMenuOpen || hud?.story.cutscene || hud?.story.missionResult,
+    storyMenuOpen || cheatModalOpen || hud?.story.cutscene || hud?.story.missionResult,
   );
 
   const showFreeCursorCrosshair =
@@ -328,6 +384,8 @@ export default function App() {
           hud={hud}
           isTouchMode={isTouchMode}
           onSelectWeapon={handleSelectWeapon}
+          onCycleCity={handleCycleCity}
+          onOpenCheats={handleOpenCheats}
           onToggleMute={handleToggleMute}
           onToggleRadio={handleToggleRadio}
           onCycleLighting={handleCycleLighting}
@@ -357,6 +415,7 @@ export default function App() {
         <MissionResultOverlay
           result={activeMissionResult}
           hasNextMission={hasNextStoryMission}
+          nextCityId={nextStoryMission?.cityId ?? null}
           onNextMission={handleContinueNextMission}
           onRetryMission={handleRetryMission}
           onContinueFreeRoam={handleDismissMissionResult}
@@ -413,6 +472,8 @@ export default function App() {
       {/* Title / Pause / Wasted Modals */}
       <GameModals
         phase={phase}
+        cityId={hud?.cityId ?? 'mumbai'}
+        activeCheats={hud?.activeCheats ?? []}
         money={hud?.money ?? 0}
         bharatCoins={hud?.bharatCoins ?? 100}
         vipUnlocked={hud?.vipUnlocked ?? false}
@@ -423,6 +484,8 @@ export default function App() {
         totalMainMissions={mainMissions.length}
         storyModeActive={hud?.story.storyModeActive ?? false}
         activeMissionTitle={hud?.story.missionTitle ?? ''}
+        onSelectCity={handleSelectCity}
+        onOpenCheats={handleOpenCheats}
         onSetGraphicsQuality={handleSetGraphicsQuality}
         onStartStory={handleStartStory}
         onOpenStoryMenu={handleOpenStoryMenu}
@@ -443,6 +506,14 @@ export default function App() {
           onClose={handleCloseStoryMenu}
         />
       )}
+
+      {/* Street Terminal Cheat Codes Modal */}
+      <CheatCodesModal
+        open={cheatModalOpen}
+        activeCheats={hud?.activeCheats ?? []}
+        onActivateCheat={handleActivateCheat}
+        onClose={handleCloseCheats}
+      />
 
       {/* Mumbai Marketplace Microtransactions & Card Checkout Modal */}
       {phase !== 'wasted' && hud?.storeOpen && (

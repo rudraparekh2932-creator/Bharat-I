@@ -172,7 +172,13 @@ export function StoreModal({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#080a0d]/85 p-3 sm:p-5"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#080a0d]/85 p-2.5 sm:p-5"
+      style={{
+        paddingTop: 'max(0.625rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.625rem, env(safe-area-inset-left))',
+        paddingRight: 'max(0.625rem, env(safe-area-inset-right))',
+      }}
       onClick={onClose}
     >
       <div
@@ -180,23 +186,23 @@ export function StoreModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Store Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#14181f] px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded border border-[#e6b347]/40 bg-[#1b2029]">
-              <ShoppingBag className="h-5 w-5 text-[#e6b347]" />
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 bg-[#14181f] px-3.5 py-3 sm:px-6 sm:py-3.5">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded border border-[#e6b347]/40 bg-[#1b2029]">
+              <ShoppingBag className="h-4 w-4 sm:h-5 sm:w-5 text-[#e6b347]" />
             </div>
-            <div>
-              <div className="text-[10px] font-bold tracking-[0.22em] text-[#e6b347] uppercase">
-                Mumbai: Maximum City · Storefront
+            <div className="min-w-0">
+              <div className="truncate text-[10px] font-bold tracking-[0.2em] text-[#e6b347] uppercase">
+                Bharat I · 6-City Storefront
               </div>
-              <h2 className="text-lg sm:text-xl font-black tracking-wide uppercase">
-                Mumbai Marketplace
+              <h2 className="truncate text-base sm:text-xl font-black tracking-wide uppercase">
+                Bharat Marketplace
               </h2>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-            <div className="flex items-center gap-4 rounded border border-white/10 bg-[#0e1116] px-3 py-1.5 text-xs">
+          <div className="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-2.5 sm:gap-4">
+            <div className="flex items-center gap-3 sm:gap-4 rounded border border-white/10 bg-[#0e1116] px-2.5 sm:px-3 py-1.5 text-xs">
               <div>
                 <div className="text-[9px] font-bold tracking-wider text-[#9ea6b2] uppercase">
                   Street Cash
@@ -234,7 +240,7 @@ export function StoreModal({
               type="button"
               onClick={onClose}
               aria-label="Close Store"
-              className="flex min-h-[38px] items-center gap-1.5 rounded border border-white/15 bg-[#1b2028] px-3 py-1.5 text-xs font-bold tracking-wider text-[#d8d1c5] uppercase hover:bg-[#262d38] hover:text-white cursor-pointer"
+              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded border border-white/15 bg-[#1b2028] px-3 py-2 text-xs font-bold tracking-wider text-[#d8d1c5] uppercase hover:bg-[#262d38] hover:text-white cursor-pointer"
             >
               <X className="h-4 w-4" />
               <span className="hidden sm:inline">Close</span>
@@ -243,8 +249,8 @@ export function StoreModal({
         </div>
 
         {/* Category Filter Navigation + Payment Trust Notice */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#12161c] px-4 py-2.5 sm:px-6">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 border-b border-white/10 bg-[#12161c] px-3.5 py-2 sm:px-6 sm:py-2.5">
+          <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x pb-0.5">
             {STORE_TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -257,7 +263,7 @@ export function StoreModal({
                     setCheckoutUrl(null);
                     setCardError(null);
                   }}
-                  className={`min-h-[34px] rounded border px-3 py-1 text-xs font-bold tracking-wider uppercase transition cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[44px] shrink-0 rounded border px-3 py-2 text-xs font-bold tracking-wider uppercase transition cursor-pointer whitespace-nowrap ${
                     active
                       ? 'border-[#e6b347] bg-[#e6b347] text-[#111317]'
                       : 'border-white/12 bg-[#181d25] text-[#c8c1b4] hover:border-white/30 hover:text-white'
@@ -273,8 +279,8 @@ export function StoreModal({
           </div>
 
           <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#9ea6b2]">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#84c47c]" />
-            <span>
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#84c47c]" />
+            <span className="truncate sm:whitespace-normal">
               {gatewayStatus.cardGatewayConfigured
                 ? 'Stripe Hosted Card Checkout Active · Visa / Mastercard / RuPay'
                 : 'Credit/Debit Card Gateway Ready (Server STRIPE_SECRET_KEY Required) + Sandbox'}
@@ -283,7 +289,7 @@ export function StoreModal({
         </div>
 
         {/* Scrollable Store Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto touch-pan-y p-3.5 sm:p-6 space-y-4 sm:space-y-5">
           {/* Active Order Confirmation Receipt Banner */}
           {displayedReceipt && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-[#84c47c]/45 bg-[#132216] px-4 py-3 text-xs">
@@ -304,7 +310,7 @@ export function StoreModal({
                   setConfirmedReceipt(null);
                   onClearExternalAlerts?.();
                 }}
-                className="rounded border border-white/15 bg-[#1a2c1e] px-2.5 py-1 text-[11px] font-bold uppercase text-[#d7e8d6] hover:bg-[#233b29] cursor-pointer"
+                className="min-h-[44px] w-full sm:w-auto rounded border border-white/15 bg-[#1a2c1e] px-3 py-2 text-xs font-bold uppercase text-[#d7e8d6] hover:bg-[#233b29] cursor-pointer"
               >
                 Dismiss
               </button>
@@ -361,7 +367,7 @@ export function StoreModal({
                     Real card numbers and 3DS verification are handled strictly on Stripe’s PCI-DSS hosted checkout page—never stored in your browser.
                   </p>
                   <div className="text-[11px] font-semibold text-[#84c47c]">
-                    Delivered immediately to Mumbai session upon return
+                    Delivered immediately to your active session upon return
                   </div>
                 </div>
               </div>
@@ -382,7 +388,7 @@ export function StoreModal({
                     href={checkoutUrl}
                     target="_top"
                     rel="noopener noreferrer"
-                    className="flex min-h-[38px] items-center gap-1.5 rounded bg-[#84c47c] px-4 py-2 text-xs font-black tracking-wider text-[#0f1710] uppercase hover:bg-[#9ed896]"
+                    className="flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded bg-[#84c47c] px-4 py-2 text-xs font-black tracking-wider text-[#0f1710] uppercase hover:bg-[#9ed896]"
                   >
                     <CreditCard className="h-3.5 w-3.5" />
                     <span>Continue to Card Checkout</span>
@@ -391,7 +397,7 @@ export function StoreModal({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+              <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-end gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -399,7 +405,7 @@ export function StoreModal({
                     setCheckoutUrl(null);
                     setCardError(null);
                   }}
-                  className="min-h-[40px] rounded border border-white/15 bg-[#1e232c] px-4 py-2 text-xs font-bold tracking-wider text-[#d6cfc1] uppercase hover:bg-[#272e3a] cursor-pointer"
+                  className="min-h-[44px] w-full sm:w-auto rounded border border-white/15 bg-[#1e232c] px-4 py-2 text-xs font-bold tracking-wider text-[#d6cfc1] uppercase hover:bg-[#272e3a] cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -407,7 +413,7 @@ export function StoreModal({
                 <button
                   type="button"
                   onClick={handleConfirmSandboxBuy}
-                  className="min-h-[40px] rounded border border-white/20 bg-[#1c212b] px-4 py-2 text-xs font-bold tracking-wider text-[#e9e3d5] uppercase hover:bg-[#272e3b] cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] w-full sm:w-auto rounded border border-white/20 bg-[#1c212b] px-4 py-2 text-xs font-bold tracking-wider text-[#e9e3d5] uppercase hover:bg-[#272e3b] cursor-pointer whitespace-nowrap"
                 >
                   Sandbox Test Unlock
                 </button>
@@ -416,7 +422,7 @@ export function StoreModal({
                   type="button"
                   disabled={creatingCheckout}
                   onClick={handleCreateStripeSession}
-                  className="flex min-h-[40px] items-center gap-2 rounded bg-[#e6b347] px-5 py-2 text-xs font-black tracking-widest text-[#111317] uppercase hover:bg-[#f2c65e] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                  className="flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded bg-[#e6b347] px-5 py-2 text-xs font-black tracking-widest text-[#111317] uppercase hover:bg-[#f2c65e] disabled:opacity-60 cursor-pointer whitespace-nowrap"
                 >
                   {creatingCheckout ? (
                     <>
@@ -534,14 +540,14 @@ export function StoreModal({
                               type="button"
                               disabled={!canAffordCoins}
                               onClick={() => handleCoinRedeem(pack)}
-                              className={`min-h-[36px] flex items-center gap-1 rounded border px-2.5 py-1.5 text-[11px] font-bold uppercase whitespace-nowrap ${
+                              className={`min-h-[44px] flex items-center gap-1 rounded border px-3 py-2 text-xs font-bold uppercase whitespace-nowrap ${
                                 canAffordCoins
                                   ? 'border-[#e6b347]/50 bg-[#241f14] text-[#f4c554] hover:bg-[#312918] cursor-pointer'
                                   : 'border-white/10 bg-[#181b21] text-[#6d7582] cursor-not-allowed'
                               }`}
                               title="Redeem with Bharat Coins"
                             >
-                              <Coins className="h-3 w-3" />
+                              <Coins className="h-3.5 w-3.5" />
                               <span className="tabular-nums">{pack.coinCost}</span>
                             </button>
                           )}
@@ -550,7 +556,7 @@ export function StoreModal({
                             type="button"
                             disabled={isOwned}
                             onClick={() => openCheckoutSheet(pack)}
-                            className={`min-h-[36px] rounded px-3.5 py-1.5 text-xs font-black tracking-wider uppercase whitespace-nowrap ${
+                            className={`min-h-[44px] rounded px-3.5 py-2 text-xs font-black tracking-wider uppercase whitespace-nowrap ${
                               isOwned
                                 ? 'border border-[#84c47c]/40 bg-[#152518] text-[#9de394] cursor-default'
                                 : 'bg-[#e6b347] text-[#111317] hover:bg-[#f2c65e] cursor-pointer'
@@ -569,10 +575,10 @@ export function StoreModal({
         </div>
 
         {/* Bottom Store Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#14181f] px-4 py-3 sm:px-6 text-xs text-[#9ea6b2]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#14181f] px-3.5 py-2.5 sm:px-6 sm:py-3 text-xs text-[#9ea6b2]">
           <div>
             {hud.phase === 'title'
-              ? 'Purchases apply immediately when you enter Mumbai.'
+              ? 'Purchases apply immediately when you enter the city.'
               : hud.phase === 'paused'
                 ? 'Resume game to see delivered vehicles and buffs.'
                 : 'Delivered cash, gear, and vehicles spawn right around you.'}
@@ -580,7 +586,7 @@ export function StoreModal({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[36px] rounded border border-white/15 bg-[#1b2028] px-4 py-1.5 text-xs font-bold tracking-wider text-[#f4f0e6] uppercase hover:bg-[#252c37] cursor-pointer"
+            className="min-h-[44px] w-full sm:w-auto rounded border border-white/15 bg-[#1b2028] px-4 py-2 text-xs font-bold tracking-wider text-[#f4f0e6] uppercase hover:bg-[#252c37] cursor-pointer"
           >
             {hud.phase === 'playing' ? 'Back to Streets' : 'Done'}
           </button>

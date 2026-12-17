@@ -6,6 +6,8 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   BuildingFootprint,
+  CHEAT_SPECS,
+  CheatId,
   CITY_CONFIGS,
   CityId,
   GamePhase,
@@ -37,6 +39,7 @@ import {
 } from './models';
 import { buildIndianCity, CityBuildResult, DestructiblePropSpec } from './city';
 import {
+  STORY_CHAPTERS,
   STORY_MISSIONS,
   StoryCharacterId,
   StoryCutsceneSpec,
@@ -489,13 +492,14 @@ function loadSavedStoryProgress(): PersistedStoryProgress {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PersistedStoryProgress>;
     const validIds = new Set(STORY_MISSIONS.map((m) => m.id));
+    const completedMissionIds = Array.isArray(parsed.completedMissionIds)
+      ? parsed.completedMissionIds.filter(
+          (id): id is StoryMissionId => typeof id === 'string' && validIds.has(id as StoryMissionId),
+        )
+      : [];
     return {
-      completedMissionIds: Array.isArray(parsed.completedMissionIds)
-        ? parsed.completedMissionIds.filter(
-            (id): id is StoryMissionId => typeof id === 'string' && validIds.has(id as StoryMissionId),
-          )
-        : [],
-      campaignCompleted: Boolean(parsed.campaignCompleted),
+      completedMissionIds,
+      campaignCompleted: completedMissionIds.includes('ch6_m2_command_hub_finale'),
     };
   } catch {
     return fallback;
@@ -532,7 +536,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
     mumbai: {
       dusk: {
         fogHex: 0x9b8342,
-        fogDensity: 0.0112,
+        fogDensity: 0.0031,
         zenithHex: 0x243b5c,
         horizonHex: 0xb49348,
         groundHex: 0x2d2418,
@@ -548,7 +552,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
       },
       noon: {
         fogHex: 0xa6b5be,
-        fogDensity: 0.0046,
+        fogDensity: 0.0015,
         zenithHex: 0x4f7ba8,
         horizonHex: 0xc4ccd1,
         groundHex: 0x4a4339,
@@ -564,7 +568,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
       },
       night: {
         fogHex: 0x161d29,
-        fogDensity: 0.0098,
+        fogDensity: 0.0028,
         zenithHex: 0x0b101a,
         horizonHex: 0x232d3d,
         groundHex: 0x101520,
@@ -582,7 +586,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
     ahmedabad: {
       dusk: {
         fogHex: 0xb87444,
-        fogDensity: 0.0086,
+        fogDensity: 0.0026,
         zenithHex: 0x38284e,
         horizonHex: 0xd9874c,
         groundHex: 0x3b2618,
@@ -598,7 +602,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
       },
       noon: {
         fogHex: 0xd4be9c,
-        fogDensity: 0.0042,
+        fogDensity: 0.0014,
         zenithHex: 0x3d75b5,
         horizonHex: 0xe0cca8,
         groundHex: 0x5c4936,
@@ -614,7 +618,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
       },
       night: {
         fogHex: 0x1c1624,
-        fogDensity: 0.0082,
+        fogDensity: 0.0024,
         zenithHex: 0x0e0a1a,
         horizonHex: 0x2e233d,
         groundHex: 0x16111e,
@@ -632,7 +636,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
     kochi: {
       dusk: {
         fogHex: 0x587d76,
-        fogDensity: 0.0124,
+        fogDensity: 0.0034,
         zenithHex: 0x1b3a4a,
         horizonHex: 0x689c8a,
         groundHex: 0x1c2c24,
@@ -648,7 +652,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
       },
       noon: {
         fogHex: 0x9bc2c2,
-        fogDensity: 0.0052,
+        fogDensity: 0.0017,
         zenithHex: 0x2f7596,
         horizonHex: 0xb7dbdb,
         groundHex: 0x324538,
@@ -664,7 +668,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
       },
       night: {
         fogHex: 0x0e1f24,
-        fogDensity: 0.0108,
+        fogDensity: 0.0031,
         zenithHex: 0x061014,
         horizonHex: 0x16323a,
         groundHex: 0x0b171b,
@@ -682,7 +686,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
     delhi: {
       dusk: {
         fogHex: 0xa86452,
-        fogDensity: 0.0118,
+        fogDensity: 0.0033,
         zenithHex: 0x2b2542,
         horizonHex: 0xc7775c,
         groundHex: 0x30211d,
@@ -698,7 +702,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
       },
       noon: {
         fogHex: 0xc7b9ab,
-        fogDensity: 0.0058,
+        fogDensity: 0.0019,
         zenithHex: 0x4b7499,
         horizonHex: 0xd6cabe,
         groundHex: 0x4f4338,
@@ -714,7 +718,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
       },
       night: {
         fogHex: 0x1a151c,
-        fogDensity: 0.0104,
+        fogDensity: 0.0029,
         zenithHex: 0x0c0912,
         horizonHex: 0x2b202e,
         groundHex: 0x141016,
@@ -732,7 +736,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
     chennai: {
       dusk: {
         fogHex: 0xa67c68,
-        fogDensity: 0.0094,
+        fogDensity: 0.0028,
         zenithHex: 0x22426e,
         horizonHex: 0xd68c6e,
         groundHex: 0x2f2520,
@@ -748,7 +752,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
       },
       noon: {
         fogHex: 0xa2c6db,
-        fogDensity: 0.0040,
+        fogDensity: 0.0014,
         zenithHex: 0x2774b8,
         horizonHex: 0xbde0f2,
         groundHex: 0x474036,
@@ -764,7 +768,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
       },
       night: {
         fogHex: 0x111a2b,
-        fogDensity: 0.0090,
+        fogDensity: 0.0026,
         zenithHex: 0x080d1a,
         horizonHex: 0x1c2b47,
         groundHex: 0x0e1421,
@@ -782,7 +786,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
     thiruvananthapuram: {
       dusk: {
         fogHex: 0x788c52,
-        fogDensity: 0.0106,
+        fogDensity: 0.0031,
         zenithHex: 0x1c3d3b,
         horizonHex: 0xa8a656,
         groundHex: 0x232c19,
@@ -798,7 +802,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
       },
       noon: {
         fogHex: 0xa3c7ad,
-        fogDensity: 0.0048,
+        fogDensity: 0.0016,
         zenithHex: 0x2d787a,
         horizonHex: 0xbee0c8,
         groundHex: 0x2f422d,
@@ -814,7 +818,7 @@ function getCityAtmosphere(cityId: CityId, preset: LightingPreset): CityAtmosphe
       },
       night: {
         fogHex: 0x0f1f1c,
-        fogDensity: 0.0098,
+        fogDensity: 0.0028,
         zenithHex: 0x06100f,
         horizonHex: 0x19332d,
         groundHex: 0x0c1714,
@@ -940,6 +944,15 @@ export class BombayGameEngine {
   private lastStoreReceipt: StoreReceipt | null = null;
   private redeemedSessionIds: string[] = [];
   private waypoint: { x: number; z: number; label: string } | null = null;
+
+  // Cheat Codes & Spatial Building Hash Grid
+  private activeCheats = new Set<CheatId>();
+  private cheatNotice: string | null = null;
+  private cheatNoticeTimer = 0;
+  private cheatKeyBuffer = '';
+  private buildingGrid = new Map<string, BuildingFootprint[]>();
+  private readonly buildingGridCellSize = 80;
+  private buildingQueryScratch: BuildingFootprint[] = [];
 
   // Story Mode State ("Mumbai: Maximum City")
   private completedMissionIds: StoryMissionId[] = [];
@@ -1107,6 +1120,7 @@ export class BombayGameEngine {
     const savedStory = loadSavedStoryProgress();
     this.completedMissionIds = savedStory.completedMissionIds;
     this.campaignCompleted = savedStory.campaignCompleted;
+    this.syncChapterPerks();
     this.armor = this.vipUnlocked ? this.maxArmor : 50;
     if (this.vipUnlocked) {
       this.inventory.pistol.reserve = 96;
@@ -1159,9 +1173,9 @@ export class BombayGameEngine {
     this.scene.background = skyColor;
     this.scene.fog = new THREE.FogExp2(0x9e8161, 0.0072);
 
-    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.25, isEco ? 290 : 380);
+    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.25, isEco ? 720 : 1320);
 
-    const skyGeo = new THREE.SphereGeometry(280, isEco ? 16 : 24, isEco ? 10 : 16);
+    const skyGeo = new THREE.SphereGeometry(1100, isEco ? 16 : 24, isEco ? 10 : 16);
     this.skyMat = new THREE.ShaderMaterial({
       defines: { CLOUD_OCTAVES: isEco ? 2 : this.isMobileTier ? 3 : 4 },
       uniforms: THREE.UniformsUtils.clone(SkyDomeShader.uniforms),
@@ -1341,6 +1355,7 @@ export class BombayGameEngine {
     this.scene.add(this.playerVisuals.root);
     this.syncPlayerWeaponVisual();
 
+    this.rebuildBuildingSpatialGrid();
     this.populateWorld();
 
     if (!this.isSoftwareGl) {
@@ -1354,8 +1369,10 @@ export class BombayGameEngine {
   }
 
   private populateWorld(): void {
-    const rx = this.city.roadCoordsX;
-    const rz = this.city.roadCoordsZ;
+    const rx = this.city.coreRoadCoordsX;
+    const rz = this.city.coreRoadCoordsZ;
+    const allRx = this.city.roadCoordsX;
+    const allRz = this.city.roadCoordsZ;
     const sp = this.city.defaultSpawn;
     const center = this.city.centerPos;
 
@@ -1444,6 +1461,15 @@ export class BombayGameEngine {
       // Speedboats (Moored along West & East Waterfront Boat Docks)
       ['boat', -50.6, 130, 0, false],
       ['boat', 59.4, 130, 0, false],
+      // Outer Multi-Km Metro Traffic & Highway Fleet
+      ['taxi', allRx[1] + 3.2, allRz[2], 0, true],
+      ['auto', allRx[2] - 3.2, allRz[1], Math.PI / 2, true],
+      ['suv', allRx[allRx.length - 2] + 3.2, allRz[3], 0, true],
+      ['taxi', allRx[allRx.length - 3] - 3.2, allRz[2], -Math.PI / 2, true],
+      ['bullet', allRx[1] - 3.2, allRz[0] + 24, 0, true],
+      ['suv', allRx[2] + 3.2, allRz[4], Math.PI, true],
+      ['auto', allRx[allRx.length - 2] - 3.2, -320, Math.PI, true],
+      ['taxi', allRx[3] + 3.2, -520, Math.PI / 2, true],
     ];
 
     rawVehicleSpawns.forEach(([kind, vx, vz, yaw, isTraffic], idx) => {
@@ -2555,9 +2581,16 @@ export class BombayGameEngine {
   }
 
   public switchCity(nextCityId: CityId): void {
-    // Campaign & sandbox are strictly set in Mumbai: Maximum City
-    if (nextCityId !== 'mumbai' || this.cityId === nextCityId || this.disposed) return;
-    this.cityId = 'mumbai';
+    // Support all 6 cities in Free Play & Cross-City Story; switching mid-mission clears active story state cleanly
+    if (this.cityId === nextCityId || this.disposed) return;
+    this.cityId = nextCityId;
+
+    if (this.storyMission || this.storyCutscene || this.storyResult) {
+      this.clearStoryEntities();
+      this.storyMission = null;
+      this.storyCutscene = null;
+      this.storyResult = null;
+    }
 
     // Reset transient entities & active vehicle before disposing old city assets
     this.activeVehicle = null;
@@ -2684,11 +2717,127 @@ export class BombayGameEngine {
     this.resetPlayerRiderPose();
     this.syncPlayerWeaponVisual();
 
+    this.rebuildBuildingSpatialGrid();
     this.populateWorld();
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
     }
     this.pushHudSnapshot();
+  }
+
+  public activateCheat(rawCodeOrId: string): {
+    ok: boolean;
+    title: string;
+    active: boolean;
+    message: string;
+  } {
+    const clean = rawCodeOrId.trim().toUpperCase();
+    const spec = CHEAT_SPECS.find(
+      (c) => c.code === clean || c.id.toUpperCase() === clean,
+    );
+    if (!spec) {
+      return {
+        ok: false,
+        title: 'Invalid Code',
+        active: false,
+        message: 'Unknown code. Try KAVACH, PAISA50, CHETAK, CLEANUP, or GARUDA.',
+      };
+    }
+
+    this.audio.init();
+    this.audio.playPickup();
+
+    if (spec.id === 'kavach') {
+      const next = !this.activeCheats.has('kavach');
+      if (next) {
+        this.activeCheats.add('kavach');
+        this.health = this.maxHealth;
+        this.armor = this.maxArmor;
+        this.stamina = this.maxStamina;
+        this.staminaExhausted = false;
+        if (this.activeVehicle) {
+          this.activeVehicle.hp = this.activeVehicle.cfg.maxHp;
+        }
+        this.cheatNotice = 'CHEAT KAVACH: Invincibility & Full Armor ON';
+      } else {
+        this.activeCheats.delete('kavach');
+        this.cheatNotice = 'CHEAT KAVACH: Invincibility OFF';
+      }
+      this.cheatNoticeTimer = 4.5;
+      this.pushHudSnapshot();
+      return { ok: true, title: spec.title, active: next, message: this.cheatNotice };
+    }
+
+    if (spec.id === 'paisa50') {
+      this.money += 50000;
+      this.bharatCoins += 250;
+      this.inventory.pistol.mag = 12;
+      this.inventory.pistol.reserve = 120;
+      this.inventory.ak47.mag = 30;
+      this.inventory.ak47.reserve = 240;
+      this.inventory.rpg.mag = 1;
+      this.inventory.rpg.reserve = 12;
+      this.cheatNotice = 'CHEAT PAISA50: +₹50,000, +250 BC & Full Ammo!';
+      this.cheatNoticeTimer = 4.5;
+      this.pushHudSnapshot();
+      return { ok: true, title: spec.title, active: true, message: this.cheatNotice };
+    }
+
+    if (spec.id === 'chetak') {
+      const next = !this.activeCheats.has('chetak');
+      if (next) {
+        this.activeCheats.add('chetak');
+        this.stamina = this.maxStamina;
+        this.staminaExhausted = false;
+        this.cheatNotice = 'CHEAT CHETAK: Turbo Speed & Unlimited Stamina ON';
+      } else {
+        this.activeCheats.delete('chetak');
+        this.cheatNotice = 'CHEAT CHETAK: Turbo Speed OFF';
+      }
+      this.cheatNoticeTimer = 4.5;
+      this.pushHudSnapshot();
+      return { ok: true, title: spec.title, active: next, message: this.cheatNotice };
+    }
+
+    if (spec.id === 'cleanup') {
+      const next = !this.activeCheats.has('cleanup');
+      if (next) {
+        this.activeCheats.add('cleanup');
+        this.wantedLevel = 0;
+        this.wantedHeat = 0;
+        this.wantedDecayTimer = 0;
+        this.policeSpawnTimer = 0;
+        for (const v of this.vehicles) {
+          if (v.aiDriver === 'police') v.aiDriver = 'traffic';
+        }
+        this.audio.updateSiren(0, this.elapsed);
+        this.cheatNotice = 'CHEAT CLEANUP: Zero Wanted Heat ON';
+      } else {
+        this.activeCheats.delete('cleanup');
+        this.cheatNotice = 'CHEAT CLEANUP: Standard Police Heat Restored';
+      }
+      this.cheatNoticeTimer = 4.5;
+      this.pushHudSnapshot();
+      return { ok: true, title: spec.title, active: next, message: this.cheatNotice };
+    }
+
+    // spec.id === 'garuda' — Instant Garuda Helicopter drop + vehicle repair
+    const baseX = this.activeVehicle ? this.activeVehicle.x : this.playerX;
+    const baseZ = this.activeVehicle ? this.activeVehicle.z : this.playerZ;
+    const spawnDist = 8.5;
+    let hx = baseX + Math.sin(this.playerYaw) * spawnDist;
+    let hz = baseZ + Math.cos(this.playerYaw) * spawnDist;
+    const safe = this.resolveCircleWorldCollision(hx, hz, 3.2, true, 0.8, true);
+    hx = safe.x;
+    hz = safe.z;
+    this.spawnVehicle('helicopter', hx, hz, this.playerYaw + Math.PI * 0.5, 'none');
+    if (this.activeVehicle && !this.activeVehicle.destroyed) {
+      this.activeVehicle.hp = this.activeVehicle.cfg.maxHp;
+    }
+    this.cheatNotice = 'CHEAT GARUDA: Garuda Chopper Deployed Ahead!';
+    this.cheatNoticeTimer = 4.5;
+    this.pushHudSnapshot();
+    return { ok: true, title: spec.title, active: true, message: this.cheatNotice };
   }
 
   private rebuildEnvironmentMap(preset: LightingPreset): void {
@@ -2983,6 +3132,15 @@ export class BombayGameEngine {
 
   // Event Binding
   private onKeyDown = (e: KeyboardEvent): void => {
+    const target = e.target;
+    if (
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLElement && target.isContentEditable)
+    ) {
+      return;
+    }
     if (this.storyCutscene) {
       if (!e.repeat && (e.code === 'Space' || e.code === 'Enter')) {
         e.preventDefault();
@@ -3015,7 +3173,7 @@ export class BombayGameEngine {
       return;
     }
     if ((e.code === 'Enter' || e.code === 'Space') && this.phase === 'title') {
-      if (this.storeOpen) return;
+      if (this.storeOpen || target instanceof HTMLButtonElement) return;
       e.preventDefault();
       this.startGame();
       return;
@@ -3050,6 +3208,14 @@ export class BombayGameEngine {
     if (this.activeShop) return;
 
     if (!e.repeat) {
+      if (e.key.length === 1 && /^[a-z0-9]$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        this.cheatKeyBuffer = (this.cheatKeyBuffer + e.key.toUpperCase()).slice(-12);
+        const matchedCheat = CHEAT_SPECS.find((c) => this.cheatKeyBuffer.endsWith(c.code));
+        if (matchedCheat) {
+          this.cheatKeyBuffer = '';
+          this.activateCheat(matchedCheat.code);
+        }
+      }
       this.justPressed.add(e.code);
       if (e.code === 'Space') this.jumpBufferTimer = 0.14;
       if (e.code === 'Digit1') this.selectWeapon('lathi');
@@ -3141,7 +3307,16 @@ export class BombayGameEngine {
   };
 
   private onTouchStart = (e: TouchEvent): void => {
-    if (this.phase !== 'playing' || this.activeShop || this.mapOpen || this.storeOpen) return;
+    if (
+      this.phase !== 'playing' ||
+      this.activeShop ||
+      this.mapOpen ||
+      this.storeOpen ||
+      this.storyCutscene ||
+      this.storyResult
+    ) {
+      return;
+    }
     if (e.target !== this.renderer.domElement) return;
     this.audio.init();
     this.hasCursorPos = false;
@@ -3183,7 +3358,16 @@ export class BombayGameEngine {
   };
 
   private onTouchMove = (e: TouchEvent): void => {
-    if (this.phase !== 'playing' || this.activeShop || this.mapOpen || this.storeOpen) return;
+    if (
+      this.phase !== 'playing' ||
+      this.activeShop ||
+      this.mapOpen ||
+      this.storeOpen ||
+      this.storyCutscene ||
+      this.storyResult
+    ) {
+      return;
+    }
     if (this.activeLookTouchId === null) return;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
@@ -3266,9 +3450,23 @@ export class BombayGameEngine {
     this.pushHudSnapshot();
   };
 
+  private orientationResizeTimer: number | null = null;
+  private containerObserver: ResizeObserver | null = null;
+
+  private onOrientationResize = (): void => {
+    this.onResize();
+    if (this.orientationResizeTimer !== null) {
+      window.clearTimeout(this.orientationResizeTimer);
+    }
+    this.orientationResizeTimer = window.setTimeout(() => {
+      this.orientationResizeTimer = null;
+      if (!this.disposed) this.onResize();
+    }, 150);
+  };
+
   private onResize = (): void => {
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
+    const w = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const h = Math.max(1, this.container.clientHeight || window.innerHeight);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
@@ -3473,7 +3671,12 @@ export class BombayGameEngine {
     window.addEventListener('wheel', this.onWheel, { passive: true });
     window.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('resize', this.onResize);
-    window.addEventListener('orientationchange', this.onResize);
+    window.addEventListener('orientationchange', this.onOrientationResize);
+    window.visualViewport?.addEventListener('resize', this.onResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.containerObserver = new ResizeObserver(() => this.onResize());
+      this.containerObserver.observe(this.container);
+    }
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
     this.renderer.domElement.addEventListener('touchstart', this.onTouchStart, { passive: false });
     window.addEventListener('touchmove', this.onTouchMove, { passive: false });
@@ -3493,7 +3696,14 @@ export class BombayGameEngine {
     window.removeEventListener('wheel', this.onWheel);
     window.removeEventListener('contextmenu', this.onContextMenu);
     window.removeEventListener('resize', this.onResize);
-    window.removeEventListener('orientationchange', this.onResize);
+    window.removeEventListener('orientationchange', this.onOrientationResize);
+    window.visualViewport?.removeEventListener('resize', this.onResize);
+    this.containerObserver?.disconnect();
+    this.containerObserver = null;
+    if (this.orientationResizeTimer !== null) {
+      window.clearTimeout(this.orientationResizeTimer);
+      this.orientationResizeTimer = null;
+    }
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
     this.renderer.domElement.removeEventListener('touchstart', this.onTouchStart);
     window.removeEventListener('touchmove', this.onTouchMove);
@@ -3570,18 +3780,19 @@ export class BombayGameEngine {
 
   private stepAirportFlyover(): void {
     const plane = this.city.flyoverPlane;
-    const t = this.elapsed * 0.22;
-    const cx = 128;
-    const rx = 76;
-    const rz = 148;
+    const t = this.elapsed * 0.14;
+    const cx = 204;
+    const cz = -208;
+    const rx = 140;
+    const rz = 340;
     const px = cx + Math.cos(t) * rx;
-    const pz = Math.sin(t) * rz;
-    const py = 7 + (1 - Math.cos(t)) * 25;
+    const pz = cz + Math.sin(t) * rz;
+    const py = 12 + (1 - Math.cos(t)) * 34;
 
     const dtLook = 0.05;
     const nx = cx + Math.cos(t + dtLook) * rx;
-    const nz = Math.sin(t + dtLook) * rz;
-    const ny = 7 + (1 - Math.cos(t + dtLook)) * 25;
+    const nz = cz + Math.sin(t + dtLook) * rz;
+    const ny = 12 + (1 - Math.cos(t + dtLook)) * 34;
 
     plane.position.set(px, py, pz);
     plane.lookAt(nx, ny, nz);
@@ -3781,6 +3992,20 @@ export class BombayGameEngine {
       if (this.storeNoticeTimer <= 0) {
         this.storeNotice = null;
       }
+    }
+
+    if (this.cheatNoticeTimer > 0) {
+      this.cheatNoticeTimer -= dt;
+      if (this.cheatNoticeTimer <= 0) {
+        this.cheatNotice = null;
+      }
+    }
+
+    if (this.activeCheats.has('kavach')) {
+      this.health = this.maxHealth;
+      this.armor = this.maxArmor;
+      this.stamina = this.maxStamina;
+      this.staminaExhausted = false;
     }
 
     if (
@@ -4098,7 +4323,12 @@ export class BombayGameEngine {
         this.virtualSprint ||
         this.gamepadSprint);
 
-    if (wantsSprint && !this.staminaExhausted && this.stamina > 0) {
+    const turboCheat = this.activeCheats.has('chetak');
+    if (turboCheat) {
+      this.stamina = this.maxStamina;
+      this.staminaExhausted = false;
+      this.isSprinting = wantsSprint;
+    } else if (wantsSprint && !this.staminaExhausted && this.stamina > 0) {
       this.isSprinting = true;
       this.stamina = Math.max(0, this.stamina - 22 * dt);
       if (this.stamina <= 0.01) {
@@ -4117,8 +4347,11 @@ export class BombayGameEngine {
     }
 
     const sprinting = this.isSprinting;
+    const footMult = turboCheat ? 1.65 : 1;
     const speed =
-      (inWater ? 4.4 : this.isAiming ? 3.8 : sprinting ? 9.6 : 5.4) * Math.min(1, rawLen);
+      (inWater ? 4.4 : this.isAiming ? 3.8 : sprinting ? 9.6 : 5.4) *
+      footMult *
+      Math.min(1, rawLen);
 
     if (rawLen > 0.04) {
       const dirX = (fX * moveF + rX * moveR) / len;
@@ -4471,6 +4704,11 @@ export class BombayGameEngine {
     dt: number,
   ): void {
     const cfg = v.cfg;
+    const isPlayerVeh = v === this.activeVehicle;
+    const speedMult = (isPlayerVeh && this.activeCheats.has('chetak') ? 1.5 : 1) * (isPlayerVeh ? this.getStoryVehicleSpeedMult() : 1);
+    const accelMult = (isPlayerVeh && this.activeCheats.has('chetak') ? 1.5 : 1) * (isPlayerVeh ? this.getStoryVehicleAccelMult() : 1);
+    const maxSpd = cfg.maxSpeed * speedMult;
+    const accel = cfg.accel * accelMult;
     const fwdX = Math.sin(v.yaw);
     const fwdZ = Math.cos(v.yaw);
     const rightX = Math.cos(v.yaw);
@@ -4483,13 +4721,13 @@ export class BombayGameEngine {
       v.rotorSpeed = THREE.MathUtils.damp(v.rotorSpeed, 28, 3.2, dt);
 
       if (throttle > 0) {
-        vForward += cfg.accel * throttle * dt;
+        vForward += accel * throttle * dt;
       } else if (throttle < 0) {
-        vForward += cfg.accel * 0.85 * throttle * dt;
+        vForward += accel * 0.85 * throttle * dt;
       } else {
         vForward = THREE.MathUtils.damp(vForward, 0, 1.8, dt);
       }
-      vForward = THREE.MathUtils.clamp(vForward, -cfg.reverseSpeed, cfg.maxSpeed);
+      vForward = THREE.MathUtils.clamp(vForward, -cfg.reverseSpeed, maxSpd);
 
       v.yaw += steerInput * cfg.turnRate * dt;
       vLateral = THREE.MathUtils.damp(vLateral, 0, cfg.grip, dt);
@@ -4510,7 +4748,7 @@ export class BombayGameEngine {
     } else {
       // Pushpak Air Cruiser (Fixed-Wing Plane)
       if (throttle > 0) {
-        vForward += cfg.accel * throttle * dt;
+        vForward += accel * throttle * dt;
       } else if (throttle < 0) {
         vForward -= cfg.brakeDecel * dt;
       } else if (v.y > 0.5) {
@@ -4520,7 +4758,7 @@ export class BombayGameEngine {
         vForward = THREE.MathUtils.damp(vForward, 0, 1.1, dt);
       }
       const minPlaneSpd = v.y > 0.5 ? 14 : -cfg.reverseSpeed;
-      vForward = THREE.MathUtils.clamp(vForward, minPlaneSpd, cfg.maxSpeed);
+      vForward = THREE.MathUtils.clamp(vForward, minPlaneSpd, maxSpd);
 
       v.rotorSpeed = THREE.MathUtils.damp(
         v.rotorSpeed,
@@ -4575,6 +4813,11 @@ export class BombayGameEngine {
     dt: number,
   ): void {
     const cfg = v.cfg;
+    const isPlayerVeh = v === this.activeVehicle;
+    const speedMult = (isPlayerVeh && this.activeCheats.has('chetak') ? 1.5 : 1) * (isPlayerVeh ? this.getStoryVehicleSpeedMult() : 1);
+    const accelMult = (isPlayerVeh && this.activeCheats.has('chetak') ? 1.5 : 1) * (isPlayerVeh ? this.getStoryVehicleAccelMult() : 1);
+    const maxSpd = cfg.maxSpeed * speedMult;
+    const accel = cfg.accel * accelMult;
     const fwdX = Math.sin(v.yaw);
     const fwdZ = Math.cos(v.yaw);
     const rightX = Math.cos(v.yaw);
@@ -4584,14 +4827,14 @@ export class BombayGameEngine {
     let vLateral = v.vx * rightX + v.vz * rightZ;
 
     if (throttle > 0) {
-      vForward += cfg.accel * throttle * dt;
+      vForward += accel * throttle * dt;
     } else if (throttle < 0) {
       if (vForward > 0.8) vForward -= cfg.brakeDecel * dt;
-      else vForward += cfg.accel * 0.7 * throttle * dt;
+      else vForward += accel * 0.7 * throttle * dt;
     } else {
       vForward = THREE.MathUtils.damp(vForward, 0, 1.35, dt);
     }
-    vForward = THREE.MathUtils.clamp(vForward, -cfg.reverseSpeed, cfg.maxSpeed);
+    vForward = THREE.MathUtils.clamp(vForward, -cfg.reverseSpeed, maxSpd);
 
     const speedRatio = Math.min(1, Math.abs(vForward) / 5.5 + 0.22);
     const dirSign = vForward >= -0.2 ? 1 : -1;
@@ -4617,6 +4860,11 @@ export class BombayGameEngine {
     dt: number,
   ): void {
     const cfg = v.cfg;
+    const isPlayerVeh = v === this.activeVehicle;
+    const speedMult = (isPlayerVeh && this.activeCheats.has('chetak') ? 1.5 : 1) * (isPlayerVeh ? this.getStoryVehicleSpeedMult() : 1);
+    const accelMult = (isPlayerVeh && this.activeCheats.has('chetak') ? 1.5 : 1) * (isPlayerVeh ? this.getStoryVehicleAccelMult() : 1);
+    const maxSpd = cfg.maxSpeed * speedMult;
+    const accel = cfg.accel * accelMult;
     const fwdX = Math.sin(v.yaw);
     const fwdZ = Math.cos(v.yaw);
     const rightX = Math.cos(v.yaw);
@@ -4627,10 +4875,10 @@ export class BombayGameEngine {
 
     // Acceleration / Braking
     if (throttle > 0) {
-      vForward += cfg.accel * throttle * dt;
+      vForward += accel * throttle * dt;
     } else if (throttle < 0) {
       if (vForward > 0.8) vForward -= cfg.brakeDecel * dt;
-      else vForward += cfg.accel * 0.7 * throttle * dt;
+      else vForward += accel * 0.7 * throttle * dt;
     } else {
       vForward = THREE.MathUtils.damp(vForward, 0, 1.6, dt);
     }
@@ -4639,7 +4887,7 @@ export class BombayGameEngine {
       vForward = THREE.MathUtils.damp(vForward, 0, 3.2, dt);
     }
 
-    vForward = THREE.MathUtils.clamp(vForward, -cfg.reverseSpeed, cfg.maxSpeed);
+    vForward = THREE.MathUtils.clamp(vForward, -cfg.reverseSpeed, maxSpd);
 
     // Steering scales smoothly with forward speed
     const speedRatio = Math.min(1, Math.abs(vForward) / 8.0);
@@ -4729,7 +4977,7 @@ export class BombayGameEngine {
           v.visuals.propeller.rotation.z += boatSpd * dt * 2.6;
         }
       } else if (v.cfg.domain === 'air') {
-        v.y = THREE.MathUtils.clamp(v.y + v.vy * dt, 0, 95);
+        v.y = THREE.MathUtils.clamp(v.y + v.vy * dt, 0, 150);
         if (v.y <= 0) {
           v.y = 0;
           if (v.vy < 0) v.vy = 0;
@@ -4783,9 +5031,9 @@ export class BombayGameEngine {
         let wnx = 0;
         let wnz = 0;
         if (v.z < 123.5) { v.z = 123.5; hitWaterEdge = true; wnz = 1; }
-        if (v.z > 280) { v.z = 280; hitWaterEdge = true; wnz = -1; }
-        if (v.x < -195) { v.x = -195; hitWaterEdge = true; wnx = 1; }
-        if (v.x > 250) { v.x = 250; hitWaterEdge = true; wnx = -1; }
+        if (v.z > 760) { v.z = 760; hitWaterEdge = true; wnz = -1; }
+        if (v.x < this.city.worldMinX + 6) { v.x = this.city.worldMinX + 6; hitWaterEdge = true; wnx = 1; }
+        if (v.x > this.city.worldMaxX - 6) { v.x = this.city.worldMaxX - 6; hitWaterEdge = true; wnx = -1; }
 
         // Bounce cleanly off wooden boat docks
         for (const dock of this.city.docks) {
@@ -4935,13 +5183,48 @@ export class BombayGameEngine {
   }
 
   private stepTrafficAi(v: VehicleEntity, dt: number): void {
+    const targetX = this.activeVehicle ? this.activeVehicle.x : this.playerX;
+    const targetZ = this.activeVehicle ? this.activeVehicle.z : this.playerZ;
+    const rx = this.city.roadCoordsX;
+    const rz = this.city.roadCoordsZ;
+
+    // Recycle ambient traffic across the multi-kilometer city around the active player
+    if (!v.isStoryTarget && Math.hypot(targetX - v.x, targetZ - v.z) > 340) {
+      const candX = rx[Math.floor(Math.random() * rx.length)];
+      const candZ = rz[Math.floor(Math.random() * rz.length)];
+      const onX = Math.random() > 0.5;
+      const offset = (Math.random() > 0.5 ? 1 : -1) * (95 + Math.random() * 105);
+      const spawnX = THREE.MathUtils.clamp(
+        onX ? targetX + offset : candX + (Math.random() > 0.5 ? 3.2 : -3.2),
+        this.city.worldMinX + 20,
+        this.city.worldMaxX - 20,
+      );
+      const spawnZ = THREE.MathUtils.clamp(
+        onX ? candZ + (Math.random() > 0.5 ? 3.2 : -3.2) : targetZ + offset,
+        this.city.worldMinZ + 20,
+        108,
+      );
+      const inAirport = spawnX > 114 && spawnX < 256 && spawnZ > -555;
+      if (
+        !inAirport &&
+        !this.isPointBlockedByBuilding(spawnX, spawnZ, 2.5) &&
+        !this.vehicles.some((ov) => ov !== v && Math.hypot(ov.x - spawnX, ov.z - spawnZ) < 12)
+      ) {
+        v.x = spawnX;
+        v.z = spawnZ;
+        v.vx = 0;
+        v.vz = 0;
+        v.aiTargetX = spawnX + (onX ? Math.sign(offset) * 80 : 0);
+        v.aiTargetZ = spawnZ + (onX ? 0 : Math.sign(offset) * 80);
+        return;
+      }
+    }
+
     const dx = v.aiTargetX - v.x;
     const dz = v.aiTargetZ - v.z;
     const dist = Math.hypot(dx, dz);
     if (dist < 6) {
       // Pick next intersection road lane along active city's X/Z street axes
-      const rx = this.city.roadCoordsX;
-      const rz = this.city.roadCoordsZ;
       const axisX = Math.random() > 0.5;
       if (axisX) {
         v.aiTargetX = rx[Math.floor(Math.random() * rx.length)] + (Math.random() > 0.5 ? 3.2 : -3.2);
@@ -4957,8 +5240,6 @@ export class BombayGameEngine {
     const steer = THREE.MathUtils.clamp(diff * 1.4, -1, 1);
 
     // Slow down if player or another vehicle is directly ahead
-    const targetX = this.activeVehicle ? this.activeVehicle.x : this.playerX;
-    const targetZ = this.activeVehicle ? this.activeVehicle.z : this.playerZ;
     const playerDist = Math.hypot(targetX - v.x, targetZ - v.z);
     const throttle = playerDist < 9 ? 0 : 0.45;
     this.applyVehicleControls(v, throttle, steer, false, dt);
@@ -4992,8 +5273,16 @@ export class BombayGameEngine {
 
     // Predictive intercept point based on player velocity
     const leadTime = Math.min(1.3, dist / 26);
-    const interceptX = THREE.MathUtils.clamp(targetX + targetVx * leadTime, -108, this.city.worldMaxX - 6);
-    const interceptZ = THREE.MathUtils.clamp(targetZ + targetVz * leadTime, -108, 108);
+    const interceptX = THREE.MathUtils.clamp(
+      targetX + targetVx * leadTime,
+      this.city.worldMinX + 12,
+      this.city.worldMaxX - 12,
+    );
+    const interceptZ = THREE.MathUtils.clamp(
+      targetZ + targetVz * leadTime,
+      this.city.worldMinZ + 12,
+      108,
+    );
 
     // Road-grid routing when city blocks obstruct direct line-of-sight
     let navX = interceptX;
@@ -5127,15 +5416,25 @@ export class BombayGameEngine {
       const shirtColors = [0xd65f3e, 0x3b729c, 0xded4ba, 0x3a7a57, 0xb8862d, 0x7a4268, 0xc2546a, 0x2f6f78];
       const ang = Math.random() * Math.PI * 2;
       const dist = 28 + Math.random() * 24;
-      const sx = THREE.MathUtils.clamp(targetX + Math.sin(ang) * dist, -112, 112);
-      const sz = THREE.MathUtils.clamp(targetZ + Math.cos(ang) * dist, -112, 114);
-      this.spawnNpc(
-        'pedestrian',
-        sx,
-        sz,
-        shirtColors[Math.floor(Math.random() * shirtColors.length)],
-        false,
+      const sx = THREE.MathUtils.clamp(
+        targetX + Math.sin(ang) * dist,
+        this.city.worldMinX + 12,
+        this.city.worldMaxX - 12,
       );
+      const sz = THREE.MathUtils.clamp(
+        targetZ + Math.cos(ang) * dist,
+        this.city.worldMinZ + 12,
+        114,
+      );
+      if (!(sx > 114 && sx < 254 && sz > -555)) {
+        this.spawnNpc(
+          'pedestrian',
+          sx,
+          sz,
+          shirtColors[Math.floor(Math.random() * shirtColors.length)],
+          false,
+        );
+      }
     }
 
     const roadCoordsX = this.city.roadCoordsX;
@@ -5190,19 +5489,29 @@ export class BombayGameEngine {
       const distToFocus = Math.hypot(targetX - n.x, targetZ - n.z);
 
       // Recycle far-away street pedestrians back toward the active neighborhood; cull far animation updates on tablets
-      if (n.role === 'pedestrian' && !n.isBeachGoer && !n.isStoryHostile && distToFocus > 86 && targetX < 120) {
+      if (n.role === 'pedestrian' && !n.isBeachGoer && !n.isStoryHostile && distToFocus > 86) {
         const ang = Math.random() * Math.PI * 2;
         const dist = 32 + Math.random() * 24;
-        const rx = THREE.MathUtils.clamp(targetX + Math.sin(ang) * dist, -112, 112);
-        const rz = THREE.MathUtils.clamp(targetZ + Math.cos(ang) * dist, -112, 114);
-        const safe = this.resolveCircleWorldCollision(rx, rz, 0.55, false, 0, false);
-        n.x = safe.x;
-        n.z = safe.z;
-        n.vx = 0;
-        n.vz = 0;
-        n.socialPartnerId = null;
-        n.socialTimer = 0;
-        n.visuals.root.position.set(n.x, n.y, n.z);
+        const rx = THREE.MathUtils.clamp(
+          targetX + Math.sin(ang) * dist,
+          this.city.worldMinX + 12,
+          this.city.worldMaxX - 12,
+        );
+        const rz = THREE.MathUtils.clamp(
+          targetZ + Math.cos(ang) * dist,
+          this.city.worldMinZ + 12,
+          114,
+        );
+        if (!(rx > 114 && rx < 254 && rz > -555)) {
+          const safe = this.resolveCircleWorldCollision(rx, rz, 0.55, false, 0, false);
+          n.x = safe.x;
+          n.z = safe.z;
+          n.vx = 0;
+          n.vz = 0;
+          n.socialPartnerId = null;
+          n.socialTimer = 0;
+          n.visuals.root.position.set(n.x, n.y, n.z);
+        }
         continue;
       }
       if (n.role === 'pedestrian' && !n.isStoryHostile && distToFocus > (isEco ? 58 : 74)) {
@@ -5692,14 +6001,16 @@ export class BombayGameEngine {
       if (byPlayer) {
         this.kills++;
         const baseReward = n.isStoryHostile ? 500 : n.role === 'police' ? 600 : 250;
-        this.money += Math.round(baseReward * (this.vipUnlocked ? 1.25 : 1));
+        const vipBonus = this.vipUnlocked ? 0.25 : 0;
+        const ch5Bonus = this.completedMissionIds.includes('ch5_m2_shipping_chokepoint') ? 0.25 : 0;
+        this.money += Math.round(baseReward * (1 + vipBonus + ch5Bonus));
         this.spawnPickup(Math.random() > 0.35 ? 'cash' : 'ammo', 400, n.x, n.z);
       }
     }
   }
 
   private damagePlayer(dmg: number): void {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || this.activeCheats.has('kavach')) return;
     this.damageFlashAlpha = 0.9;
     this.camShake = Math.min(0.45, this.camShake + 0.14);
     if (this.armor > 0) {
@@ -5896,7 +6207,12 @@ export class BombayGameEngine {
         );
         if (t !== null && t > 1.0 && t < cursorT) cursorT = t;
       }
-      for (const b of this.city.buildings) {
+      for (const b of this.queryBuildingsInBox(
+        Math.min(_cursorNear.x, _cursorNear.x + _v1.x * cursorT) - 2,
+        Math.max(_cursorNear.x, _cursorNear.x + _v1.x * cursorT) + 2,
+        Math.min(_cursorNear.z, _cursorNear.z + _v1.z * cursorT) - 2,
+        Math.max(_cursorNear.z, _cursorNear.z + _v1.z * cursorT) + 2,
+      )) {
         const t = this.rayBoxDist(
           _cursorNear.x, _cursorNear.y, _cursorNear.z,
           _v1.x, _v1.y, _v1.z,
@@ -6049,8 +6365,13 @@ export class BombayGameEngine {
       }
     }
 
-    // Building AABB intersection clamp
-    for (const b of this.city.buildings) {
+    // Building AABB intersection clamp (spatial hash)
+    for (const b of this.queryBuildingsInBox(
+      Math.min(muzX, muzX + _rayDir.x * bestT) - 2,
+      Math.max(muzX, muzX + _rayDir.x * bestT) + 2,
+      Math.min(muzZ, muzZ + _rayDir.z * bestT) - 2,
+      Math.max(muzZ, muzZ + _rayDir.z * bestT) + 2,
+    )) {
       const t = this.rayBoxDist(muzX, muzY, muzZ, _rayDir.x, _rayDir.y, _rayDir.z, b);
       if (t !== null && t < bestT) {
         bestT = t;
@@ -6149,7 +6470,7 @@ export class BombayGameEngine {
 
       let explode = p.life <= 0 || p.y <= 0.15;
       if (!explode) {
-        for (const b of this.city.buildings) {
+        for (const b of this.queryBuildingsInBox(p.x - 1, p.x + 1, p.z - 1, p.z + 1)) {
           if (
             Math.abs(p.x - b.x) < b.w * 0.5 &&
             Math.abs(p.z - b.z) < b.d * 0.5 &&
@@ -6380,7 +6701,7 @@ export class BombayGameEngine {
   }
 
   private addWantedHeat(amount: number, fullReset = true): void {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || this.activeCheats.has('cleanup')) return;
     this.wantedHeat = Math.min(500, this.wantedHeat + amount);
     this.wantedDecayTimer = fullReset
       ? BombayGameEngine.WANTED_COOLDOWN_SEC
@@ -6455,11 +6776,16 @@ export class BombayGameEngine {
       const activePoliceCars = this.vehicles.filter((v) => v.aiDriver === 'police' && !v.destroyed).length;
 
       if (activePoliceCars < Math.min(3, this.wantedLevel)) {
-        // Spawn police Bolero on a clear road lane away from existing cars
+        // Spawn police Bolero on a nearby clear road lane across the multi-km grid
         const angle = Math.random() * Math.PI * 2;
-        const sz = THREE.MathUtils.clamp(focusZ + Math.sin(angle) * 48, -104, 104);
-        const snapRoad =
-          this.city.roadCoordsX[Math.floor(Math.random() * this.city.roadCoordsX.length)];
+        const sz = THREE.MathUtils.clamp(
+          focusZ + Math.sin(angle) * 52,
+          this.city.worldMinZ + 16,
+          104,
+        );
+        const nearRoads = this.city.roadCoordsX.filter((rx) => Math.abs(rx - focusX) < 170);
+        const pool = nearRoads.length > 0 ? nearRoads : this.city.roadCoordsX;
+        const snapRoad = pool[Math.floor(Math.random() * pool.length)];
         const blocked =
           this.isPointBlockedByBuilding(snapRoad, sz, 2.2) ||
           this.vehicles.some((ov) => Math.hypot(ov.x - snapRoad, ov.z - sz) < 7);
@@ -6472,8 +6798,16 @@ export class BombayGameEngine {
 
       if (activePoliceFoot < this.wantedLevel + 1) {
         const angle = Math.random() * Math.PI * 2;
-        const sx = THREE.MathUtils.clamp(focusX + Math.cos(angle) * 28, -108, this.city.worldMaxX - 6);
-        const sz = THREE.MathUtils.clamp(focusZ + Math.sin(angle) * 28, -108, 108);
+        const sx = THREE.MathUtils.clamp(
+          focusX + Math.cos(angle) * 28,
+          this.city.worldMinX + 12,
+          this.city.worldMaxX - 12,
+        );
+        const sz = THREE.MathUtils.clamp(
+          focusZ + Math.sin(angle) * 28,
+          this.city.worldMinZ + 12,
+          108,
+        );
         this.spawnNpc('police', sx, sz);
       }
     }
@@ -6549,7 +6883,60 @@ export class BombayGameEngine {
     }
   }
 
-  // Geometry Collision Helpers
+  // Spatial Building Hash & Geometry Collision Helpers
+  private rebuildBuildingSpatialGrid(): void {
+    this.buildingGrid.clear();
+    const cell = this.buildingGridCellSize;
+    for (const b of this.city.buildings) {
+      const cx0 = Math.floor((b.x - b.w * 0.5) / cell);
+      const cx1 = Math.floor((b.x + b.w * 0.5) / cell);
+      const cz0 = Math.floor((b.z - b.d * 0.5) / cell);
+      const cz1 = Math.floor((b.z + b.d * 0.5) / cell);
+      for (let cx = cx0; cx <= cx1; cx++) {
+        for (let cz = cz0; cz <= cz1; cz++) {
+          const key = `${cx},${cz}`;
+          let arr = this.buildingGrid.get(key);
+          if (!arr) {
+            arr = [];
+            this.buildingGrid.set(key, arr);
+          }
+          arr.push(b);
+        }
+      }
+    }
+  }
+
+  private queryBuildingsInBox(
+    minX: number,
+    maxX: number,
+    minZ: number,
+    maxZ: number,
+  ): BuildingFootprint[] {
+    const cell = this.buildingGridCellSize;
+    const cx0 = Math.floor(minX / cell);
+    const cx1 = Math.floor(maxX / cell);
+    const cz0 = Math.floor(minZ / cell);
+    const cz1 = Math.floor(maxZ / cell);
+    if (cx0 === cx1 && cz0 === cz1) {
+      return this.buildingGrid.get(`${cx0},${cz0}`) ?? [];
+    }
+    const out = this.buildingQueryScratch;
+    out.length = 0;
+    for (let cx = cx0; cx <= cx1; cx++) {
+      for (let cz = cz0; cz <= cz1; cz++) {
+        const bucket = this.buildingGrid.get(`${cx},${cz}`);
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length; i++) {
+          const b = bucket[i];
+          if (out.indexOf(b) === -1) {
+            out.push(b);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
   private resolveCircleWorldCollision(
     x: number,
     z: number,
@@ -6564,11 +6951,11 @@ export class BombayGameEngine {
     let nx = 0;
     let nz = 0;
 
-    // World bounds (Sea wall at z = 117.5 on land; beaches extend onto coastal sand; water/airspace extend south/east)
-    let maxZ = allowWater ? 275.0 - radius : 117.0 - radius;
-    const minZ = (allowWater && heightY > 1.0 ? -175.0 : -115.0) + radius;
-    const maxX = (allowWater && heightY > 1.0 ? 280.0 : this.city.worldMaxX) - radius;
-    const minX = (allowWater ? -175.0 : -115.0) + radius;
+    // Multi-kilometer city world bounds (Sea wall at z = 117.5 on land; beaches & ocean extend south)
+    let maxZ = allowWater ? 755.0 - radius : 117.0 - radius;
+    const minZ = this.city.worldMinZ + 4 + radius;
+    const maxX = this.city.worldMaxX - 4 - radius;
+    const minX = this.city.worldMinX + 4 + radius;
 
     if (!allowWater && allowBeaches && this.city.beaches.length > 0) {
       let activeBeach = null;
@@ -6602,7 +6989,13 @@ export class BombayGameEngine {
     if (rz > maxZ) { rz = maxZ; hit = true; nz = -1; }
     if (rz < minZ) { rz = minZ; hit = true; nz = 1; }
 
-    for (const b of this.city.buildings) {
+    const candidates = this.queryBuildingsInBox(
+      rx - radius - 2,
+      rx + radius + 2,
+      rz - radius - 2,
+      rz + radius + 2,
+    );
+    for (const b of candidates) {
       if (heightY > b.h - 0.35) continue;
       const halfW = b.w * 0.5;
       const halfD = b.d * 0.5;
@@ -6686,10 +7079,16 @@ export class BombayGameEngine {
   }
 
   private isPointBlockedByBuilding(x: number, z: number, pad = 0.6): boolean {
-    if (x > this.city.worldMaxX - pad || x < -115 + pad || z > 117 - pad || z < -115 + pad) {
+    if (
+      x > this.city.worldMaxX - pad - 4 ||
+      x < this.city.worldMinX + pad + 4 ||
+      z > 117 - pad ||
+      z < this.city.worldMinZ + pad + 4
+    ) {
       return true;
     }
-    for (const b of this.city.buildings) {
+    const candidates = this.queryBuildingsInBox(x - pad - 2, x + pad + 2, z - pad - 2, z + pad + 2);
+    for (const b of candidates) {
       if (Math.abs(x - b.x) < b.w * 0.5 + pad && Math.abs(z - b.z) < b.d * 0.5 + pad) {
         return true;
       }
@@ -6704,7 +7103,13 @@ export class BombayGameEngine {
     if (dist < 0.8) return true;
     const nx = dx / dist;
     const nz = dz / dist;
-    for (const b of this.city.buildings) {
+    const candidates = this.queryBuildingsInBox(
+      Math.min(x0, x1) - 2,
+      Math.max(x0, x1) + 2,
+      Math.min(z0, z1) - 2,
+      Math.max(z0, z1) + 2,
+    );
+    for (const b of candidates) {
       const t = this.rayBoxDist(x0, 1.2, z0, nx, 0, nz, b);
       if (t !== null && t < dist - 0.6) {
         return false;
@@ -6744,24 +7149,78 @@ export class BombayGameEngine {
         return b.name;
       }
     }
+    const c = CITY_CONFIGS[this.cityId];
     if (z > 122) {
-      return x < 0 ? 'Bandra–Worli Sea Link Waters' : 'Mumbai Harbor · Gateway Waters';
+      return x < 0 ? `${c.waterLabel} · West Channel` : `${c.waterLabel} · Harbor Waters`;
     }
-    if (x > 110) {
-      const c = CITY_CONFIGS[this.cityId];
+    if (x > 110 && x <= 258 && z > -555) {
       return `${c.airportName} (${c.airportCode})`;
     }
-    if (z > 98 && x < 25) return 'Bandra–Worli Sea Link';
-    if (z > 82 && x >= 25) return 'Nariman Point · Marine Drive';
-    if (x < -58 && z > 35) return 'Worli Koliwada';
-    if (x < -45 && z < -35) return 'Dharavi Lanes';
-    if (x < -25 && z >= -35 && z <= 35) return 'Lower Parel · Shakti Mills';
-    if (x > 45 && z > 50) return 'Mazgaon Docks';
-    if (x > 55 && z >= -5 && z <= 50) return 'Ballard Estate · Fort';
-    if (x > 55 && z < -5) return 'Sewri Warehouses';
-    if (z < -45) return 'Bandra Linking Road';
-    if (Math.abs(x) < 35 && Math.abs(z) < 35) return 'Bazaar Chowk · CSMT';
-    return 'South Mumbai Corridor';
+
+    if (this.cityId === 'mumbai') {
+      if (z < -620) return x < 0 ? 'Borivali · Sanjay Gandhi Corridor' : 'Thane · Eastern Express';
+      if (x > 265) return z > -220 ? 'Navi Mumbai · Vashi' : 'Powai · BKC East';
+      if (x < -220) return z > -220 ? 'Juhu · Versova Coast' : 'Andheri West · Link Road';
+      if (z > 98 && x < 25) return 'Bandra–Worli Sea Link';
+      if (z > 82 && x >= 25) return 'Nariman Point · Marine Drive';
+      if (x < -58 && z > 35) return 'Worli Koliwada';
+      if (x < -45 && z < -35) return 'Dharavi Lanes';
+      if (x < -25 && z >= -35 && z <= 35) return 'Lower Parel · Shakti Mills';
+      if (x > 45 && z > 50) return 'Mazgaon Docks';
+      if (x > 55 && z >= -5 && z <= 50) return 'Ballard Estate · Fort';
+      if (x > 55 && z < -5) return 'Sewri Warehouses';
+      if (z < -45) return 'Bandra Linking Road';
+      if (Math.abs(x) < 35 && Math.abs(z) < 35) return 'Bazaar Chowk · CSMT';
+      return 'South Mumbai Corridor';
+    }
+
+    if (this.cityId === 'ahmedabad') {
+      if (z < -620) return x > 100 ? 'GIFT City · Gandhinagar Hwy' : 'Chandkheda · Motera';
+      if (x > 265) return 'Naroda · Eastern Ring Rd';
+      if (x < -220) return 'SG Highway · Prahlad Nagar';
+      if (z < -200) return 'Navrangpura · Ashram Road';
+      if (z > 65) return 'Sabarmati Riverfront Promenade';
+      if (Math.abs(x) < 42 && Math.abs(z) < 42) return 'Manek Chowk · Lal Darwaza';
+      return 'Sabarmati Heritage Core';
+    }
+
+    if (this.cityId === 'kochi') {
+      if (z < -620) return 'Aluva · Edappally Bypass';
+      if (x > 265) return 'Kakkanad · Infopark IT Corridor';
+      if (x < -220) return 'Vypeen · Willingdon Island';
+      if (z < -200) return 'MG Road · Ernakulam';
+      if (z > 65) return 'Fort Kochi · Chinese Fishing Nets';
+      if (Math.abs(x) < 42 && Math.abs(z) < 42) return 'Ernakulam Marine Drive';
+      return 'Kochi Backwater Grid';
+    }
+
+    if (this.cityId === 'delhi') {
+      if (z < -620) return x < 0 ? 'Rohini · Outer Ring Road' : 'Civil Lines · North Ridge';
+      if (x > 265) return 'Noida Link · Mayur Vihar';
+      if (x < -220) return 'Dwarka · Dhaula Kuan';
+      if (z < -200) return 'Karol Bagh · Paharganj';
+      if (z > 65) return 'Yamuna Ghat · Ring Road';
+      if (Math.abs(x) < 45 && Math.abs(z) < 45) return 'India Gate · Kartavya Path';
+      return 'Connaught Place · Central Delhi';
+    }
+
+    if (this.cityId === 'chennai') {
+      if (z < -620) return 'Anna Nagar · Koyambedu';
+      if (x > 265) return 'OMR IT Expressway · Adyar';
+      if (x < -220) return 'Guindy · Porur Junction';
+      if (z < -200) return 'T. Nagar · Anna Salai';
+      if (z > 65) return 'Marina Beach Promenade';
+      if (Math.abs(x) < 42 && Math.abs(z) < 42) return 'Mylapore · Lighthouse Circle';
+      return 'Central Chennai · Royapettah';
+    }
+
+    if (z < -620) return 'Technopark · Kazhakootam';
+    if (x > 265) return 'Pattom · Poojappura';
+    if (x < -220) return 'Vizhinjam · Coastal Highway';
+    if (z < -200) return 'Kowdiar · Museum Avenue';
+    if (z > 65) return 'Kovalam Crescent Coast';
+    if (Math.abs(x) < 42 && Math.abs(z) < 42) return 'East Fort · Secretariat Square';
+    return 'Thiruvananthapuram Metro';
   }
 
   private findNearbyShop(): ShopKind | null {
@@ -7247,8 +7706,12 @@ export class BombayGameEngine {
       shops: this.city.shops,
       npcBubbles,
       airportCoords: this.city.airportCoords,
+      worldMinX: this.city.worldMinX,
+      worldMinZ: this.city.worldMinZ,
       worldHalfSize: this.city.worldHalfSize,
       worldMaxX: this.city.worldMaxX,
+      activeCheats: Array.from(this.activeCheats),
+      cheatNotice: this.cheatNotice,
       crosshairSpread:
         WEAPON_SPECS[this.activeWeapon].spread * 350 +
         this.recoilKick * 14 +
@@ -7260,8 +7723,41 @@ export class BombayGameEngine {
   }
 
   // =========================================================================
-  // MUMBAI: MAXIMUM CITY — STORY MODE & 3D CUTSCENE DIRECTOR
+  // AEGIS HORIZON — 6-CITY CONNECTED STORY SAGA & 3D CUTSCENE DIRECTOR
   // =========================================================================
+
+  private getCompletedChapterNumbers(): number[] {
+    return STORY_CHAPTERS.filter((ch) =>
+      this.completedMissionIds.includes(ch.finaleMissionId),
+    ).map((ch) => ch.chapterNumber);
+  }
+
+  private syncChapterPerks(): void {
+    this.maxArmor = this.completedMissionIds.includes('ch4_m2_data_vault') ? 125 : 100;
+  }
+
+  private getStoryVehicleAccelMult(): number {
+    return this.completedMissionIds.includes('m11_nariman_finale') ? 1.08 : 1;
+  }
+
+  private getStoryVehicleSpeedMult(): number {
+    return this.completedMissionIds.includes('ch2_m2_highway_ledger') ? 1.1 : 1;
+  }
+
+  private getCutsceneVoicePitch(characterId: StoryCharacterId): number {
+    if (
+      characterId === 'meera' ||
+      characterId === 'nair' ||
+      characterId === 'kavya' ||
+      characterId === 'ananya' ||
+      characterId === 'meenu' ||
+      characterId === 'divya' ||
+      characterId === 'rhea'
+    ) {
+      return 1.12;
+    }
+    return 0.94;
+  }
 
   public startCampaignFromMenu(): void {
     const nextMission =
@@ -7274,9 +7770,15 @@ export class BombayGameEngine {
     const spec = STORY_MISSIONS.find((m) => m.id === missionId);
     if (!spec || this.disposed) return;
 
+    // Auto-switch 3D city to match the chapter/contract location
+    if (this.cityId !== spec.cityId) {
+      this.switchCity(spec.cityId);
+    }
+
     this.audio.init();
     this.clearStoryEntities();
     this.storyResult = null;
+    this.syncChapterPerks();
     this.resetPlayerState();
     this.storeOpen = false;
     this.mapOpen = false;
@@ -7311,7 +7813,16 @@ export class BombayGameEngine {
   }
 
   private getMissionStageTotal(id: StoryMissionId): number {
-    if (id === 'm6_eastern_freeway' || id === 'm11_nariman_finale') return 3;
+    if (
+      id === 'm6_eastern_freeway' ||
+      id === 'm11_nariman_finale' ||
+      id === 'ch2_m1_ecu_intercept' ||
+      id === 'ch5_m2_shipping_chokepoint' ||
+      id === 'ch6_m1_ring_road_convoy' ||
+      id === 'ch6_m2_command_hub_finale'
+    ) {
+      return 3;
+    }
     if (
       id === 'm1_rain_over_worli' ||
       id === 'm2_ghost_in_lanes' ||
@@ -7319,7 +7830,15 @@ export class BombayGameEngine {
       id === 'm5_dabbawala_drop' ||
       id === 'm8_shakti_mills' ||
       id === 'm9_port_lockdown' ||
-      id === 'post_courier_contract'
+      id === 'ch2_m2_highway_ledger' ||
+      id === 'ch3_m1_backwater_swap' ||
+      id === 'ch3_m2_tariff_ledger' ||
+      id === 'ch4_m1_coastal_cipher' ||
+      id === 'ch4_m2_data_vault' ||
+      id === 'ch5_m1_madras_turbo' ||
+      id === 'post_courier_contract' ||
+      id === 'post_backwater_haul' ||
+      id === 'post_capital_convoy'
     ) {
       return 2;
     }
@@ -7404,7 +7923,7 @@ export class BombayGameEngine {
 
     const firstFrame = spec.frames[0];
     if (firstFrame) {
-      this.audio.speakNpcLine(firstFrame.line, 'pedestrian', firstFrame.characterId === 'meera' || firstFrame.characterId === 'nair' ? 1.12 : 0.94, true);
+      this.audio.speakNpcLine(firstFrame.line, 'pedestrian', this.getCutsceneVoicePitch(firstFrame.characterId), true);
     }
     this.pushHudSnapshot();
   }
@@ -7460,7 +7979,7 @@ export class BombayGameEngine {
       cs.frameElapsed = 0;
       const f = cs.spec.frames[cs.frameIndex];
       if (f) {
-        this.audio.speakNpcLine(f.line, 'pedestrian', f.characterId === 'meera' || f.characterId === 'nair' ? 1.12 : 0.94, true);
+        this.audio.speakNpcLine(f.line, 'pedestrian', this.getCutsceneVoicePitch(f.characterId), true);
       }
       this.pushHudSnapshot();
       return;
@@ -7503,11 +8022,21 @@ export class BombayGameEngine {
     this.playerYaw = spec.startPos.yaw;
     this.camYaw = spec.startPos.yaw;
     this.camPitch = 0.24;
+    this.syncChapterPerks();
     this.health = this.maxHealth;
-    this.armor = Math.max(this.armor, this.vipUnlocked ? 100 : 75);
+    this.armor = Math.max(
+      this.armor,
+      this.vipUnlocked || this.maxArmor > 100 ? this.maxArmor : 75,
+    );
     this.stamina = this.maxStamina;
     this.wantedLevel = 0;
     this.wantedHeat = 0;
+
+    if (this.completedMissionIds.includes('ch3_m2_tariff_ledger')) {
+      this.inventory.pistol.reserve = Math.max(this.inventory.pistol.reserve, 96);
+      this.inventory.ak47.reserve = Math.max(this.inventory.ak47.reserve, 210);
+      this.inventory.rpg.reserve = Math.max(this.inventory.rpg.reserve, 8);
+    }
 
     if (spec.recommendedWeapon) {
       this.activeWeapon = spec.recommendedWeapon;
@@ -7688,6 +8217,165 @@ export class BombayGameEngine {
         st.objectiveText = 'Pick up express press drive at Marine Drive';
         st.timerSec = 95;
         st.targetPoint = { x: 10, z: 108, radius: 10 };
+        break;
+      }
+      case 'ch2_m1_ecu_intercept': {
+        st.objectiveText = 'Intercept J.K. Modi’s freight convoy on SG Highway';
+        st.targetPoint = { x: 40, z: 38, radius: 13 };
+        const convoy = this.spawnVehicle('suv', 40, 38, Math.PI * 0.5, 'none');
+        convoy.isStoryTarget = true;
+        convoy.hp = 240;
+        st.targetVehicleId = convoy.id;
+        this.spawnNpc('pedestrian', 35, 34, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', 45, 34, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', 40, 44, undefined, false, 'mercenary', true);
+        break;
+      }
+      case 'ch2_m2_highway_ledger': {
+        st.objectiveText = 'SG Night Crew Circuit · Checkpoint 1 / 4';
+        st.timerSec = 135;
+        st.progressPct = 0;
+        st.targetPoint = { x: -40, z: -28, radius: 11 };
+        break;
+      }
+      case 'ch3_m1_backwater_swap': {
+        st.objectiveText = 'Destroy 3 contraband harbor depots at Fort Kochi Pier (0 / 3)';
+        st.progressPct = 0;
+        this.spawnStoryProp('fuel', -48, 94);
+        this.spawnStoryProp('fuel', -62, 98);
+        this.spawnStoryProp('fuel', -54, 108);
+        this.spawnNpc('pedestrian', -45, 90, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', -64, 92, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', -55, 102, undefined, false, 'mercenary', true);
+        this.spawnVehicle('boat', -55, 128, 0, 'none');
+        st.targetPoint = { x: -48, z: 94, radius: 9 };
+        break;
+      }
+      case 'ch3_m2_tariff_ledger': {
+        st.objectiveText = 'Phase 1 · Clear Matt Thomas’s dockside strike force (0 / 5)';
+        st.progressPct = 0;
+        st.targetPoint = { x: 26, z: 28, radius: 14 };
+        const guards = [
+          [16, 22],
+          [36, 22],
+          [16, 36],
+          [36, 36],
+          [26, 14],
+        ];
+        for (const [gx, gz] of guards) {
+          this.spawnNpc('pedestrian', gx, gz, undefined, false, 'mercenary', true);
+        }
+        break;
+      }
+      case 'ch4_m1_coastal_cipher': {
+        st.objectiveText = 'Coastline Riders Run · Checkpoint 1 / 4';
+        st.timerSec = 135;
+        st.progressPct = 0;
+        st.targetPoint = { x: -34, z: 90, radius: 11 };
+        break;
+      }
+      case 'ch4_m2_data_vault': {
+        st.objectiveText = 'Phase 1 · Eliminate P.K. Nair’s Data Vault guards (0 / 5)';
+        st.progressPct = 0;
+        st.targetPoint = { x: -34, z: -34, radius: 14 };
+        const guards = [
+          [-44, -26],
+          [-24, -26],
+          [-44, -42],
+          [-24, -42],
+          [-34, -18],
+        ];
+        for (const [gx, gz] of guards) {
+          this.spawnNpc('pedestrian', gx, gz, undefined, false, 'mercenary', true);
+        }
+        break;
+      }
+      case 'ch5_m1_madras_turbo': {
+        st.objectiveText = 'Marina Drift Circuit · Checkpoint 1 / 4';
+        st.timerSec = 130;
+        st.progressPct = 0;
+        st.targetPoint = { x: -26, z: 92, radius: 11 };
+        break;
+      }
+      case 'ch5_m2_shipping_chokepoint': {
+        st.objectiveText = 'Intercept Suri Reddy’s armored tender SUV on Anna Salai';
+        st.targetPoint = { x: -26, z: -28, radius: 13 };
+        const convoy = this.spawnVehicle('suv', -26, -28, Math.PI * 0.5, 'none');
+        convoy.isStoryTarget = true;
+        convoy.hp = 260;
+        st.targetVehicleId = convoy.id;
+        this.spawnNpc('pedestrian', -31, -32, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', -21, -32, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', -26, -20, undefined, false, 'mercenary', true);
+        break;
+      }
+      case 'ch6_m1_ring_road_convoy': {
+        st.objectiveText = 'Destroy 3 Aegis command relays on Ring Road (0 / 3)';
+        st.timerSec = 145;
+        st.progressPct = 0;
+        this.spawnStoryProp('relay', -38, -38);
+        this.spawnStoryProp('relay', 38, -38);
+        this.spawnStoryProp('relay', 38, 38);
+        this.spawnNpc('pedestrian', -42, -34, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', 34, -42, undefined, false, 'mercenary', true);
+        this.spawnNpc('pedestrian', 42, 34, undefined, false, 'mercenary', true);
+        st.targetPoint = { x: -38, z: -38, radius: 9 };
+        break;
+      }
+      case 'ch6_m2_command_hub_finale': {
+        st.objectiveText = 'Phase 1 · Clear D.K. Bansal’s Kartavya Path guard (0 / 6)';
+        st.progressPct = 0;
+        st.targetPoint = { x: 38, z: 38, radius: 15 };
+        const guards = [
+          [26, 34],
+          [48, 34],
+          [28, 46],
+          [48, 46],
+          [38, 22],
+          [38, 54],
+        ];
+        for (const [gx, gz] of guards) {
+          this.spawnNpc('pedestrian', gx, gz, undefined, false, 'mercenary', true);
+        }
+        break;
+      }
+      case 'post_sg_drift': {
+        st.objectiveText = 'SG Highway Midnight Sprint · Checkpoint 1 / 5';
+        st.timerSec = 75;
+        st.progressPct = 0;
+        st.targetPoint = { x: 40, z: 92, radius: 11 };
+        break;
+      }
+      case 'post_backwater_haul': {
+        st.objectiveText = 'Clear Aegis Maritime holdouts at Fort Kochi Quay (0 / 5)';
+        st.progressPct = 0;
+        st.targetPoint = { x: -22, z: 28, radius: 14 };
+        const pts = [
+          [-32, 22],
+          [-12, 22],
+          [-32, 36],
+          [-12, 36],
+          [-22, 14],
+        ];
+        for (const [ex, ez] of pts) {
+          this.spawnNpc('pedestrian', ex, ez, undefined, false, 'mercenary', true);
+        }
+        break;
+      }
+      case 'post_capital_convoy': {
+        st.objectiveText = 'Sweep Aegis enforcers at Connaught Circle South (0 / 5)';
+        st.progressPct = 0;
+        st.targetPoint = { x: -38, z: 38, radius: 14 };
+        const pts = [
+          [-48, 32],
+          [-28, 32],
+          [-48, 46],
+          [-28, 46],
+          [-38, 24],
+        ];
+        for (const [ex, ez] of pts) {
+          this.spawnNpc('pedestrian', ex, ez, undefined, false, 'mercenary', true);
+        }
         break;
       }
     }
@@ -8043,6 +8731,448 @@ export class BombayGameEngine {
         }
         break;
       }
+      case 'ch2_m1_ecu_intercept': {
+        if (st.stageIndex === 0) {
+          if (st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+            st.stageIndex = 1;
+            st.objectiveText = `Neutralize J.K. Modi’s freight escorts (${Math.max(0, 3 - aliveHostiles)} / 3)`;
+            this.audio.playPickup();
+          }
+        } else if (st.stageIndex === 1) {
+          st.objectiveText = `Neutralize J.K. Modi’s freight escorts (${Math.max(0, 3 - aliveHostiles)} / 3)`;
+          if (aliveHostiles === 0) {
+            st.stageIndex = 2;
+            st.objectiveText = 'Deliver recovered prototype ECU to Sabarmati Riverfront';
+            st.targetPoint = { x: 40, z: 92, radius: 11 };
+            this.audio.playPickup();
+          }
+        } else if (st.stageIndex === 2 && st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'ch2_m2_highway_ledger': {
+        if (st.stageIndex === 0) {
+          const pts = [
+            { x: -40, z: -28, radius: 11 },
+            { x: 40, z: -28, radius: 11 },
+            { x: 94, z: 38, radius: 11 },
+            { x: 40, z: 92, radius: 11 },
+          ];
+          const cp = pts[st.checkpointIndex];
+          if (cp && Math.hypot(px - cp.x, pz - cp.z) <= cp.radius) {
+            st.checkpointIndex++;
+            st.progressPct = Math.round((st.checkpointIndex / pts.length) * 100);
+            this.audio.playPickup();
+            if (st.checkpointIndex >= pts.length) {
+              st.stageIndex = 1;
+              st.progressPct = 0;
+              st.timerSec = 95;
+              this.spawnStoryProp('relay', 34, 86);
+              this.spawnStoryProp('relay', 46, 86);
+              this.spawnStoryProp('relay', -34, 86);
+              this.spawnNpc('pedestrian', 38, 82, undefined, false, 'mercenary', true);
+              this.spawnNpc('pedestrian', -38, 82, undefined, false, 'mercenary', true);
+              st.objectiveText = 'Destroy 3 Aegis toll-bypass relays along Riverfront (0 / 3)';
+              st.targetPoint = { x: 34, z: 86, radius: 9 };
+            } else {
+              st.objectiveText = `SG Night Crew Circuit · Checkpoint ${st.checkpointIndex + 1} / ${pts.length}`;
+              st.targetPoint = pts[st.checkpointIndex];
+            }
+          }
+        } else {
+          const remaining = this.storyProps.filter((p) => !p.destroyed);
+          const doneCount = 3 - remaining.length;
+          st.progressPct = Math.round((doneCount / 3) * 100);
+          st.objectiveText = `Destroy 3 Aegis toll-bypass relays along Riverfront (${doneCount} / 3)`;
+          if (remaining.length === 0) {
+            this.completeStoryMission();
+            return;
+          }
+          st.targetPoint = { x: remaining[0].x, z: remaining[0].z, radius: 9 };
+        }
+        break;
+      }
+      case 'ch3_m1_backwater_swap': {
+        if (st.stageIndex === 0) {
+          const remaining = this.storyProps.filter((p) => !p.destroyed);
+          const doneCount = 3 - remaining.length;
+          st.progressPct = Math.round((doneCount / 3) * 100);
+          st.objectiveText = `Destroy contraband harbor depots at Fort Kochi Pier (${doneCount} / 3)`;
+          if (remaining.length === 0) {
+            st.stageIndex = 1;
+            st.progressPct = null;
+            st.objectiveText = 'Board the Canal Runners boat and intercept the backwater barge';
+            st.targetPoint = { x: 20, z: 168, radius: 16 };
+            this.audio.playPickup();
+          } else {
+            st.targetPoint = { x: remaining[0].x, z: remaining[0].z, radius: 9 };
+          }
+        } else if (st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'ch3_m2_tariff_ledger': {
+        if (st.stageIndex === 0) {
+          const cleared = Math.max(0, 5 - aliveHostiles);
+          st.progressPct = Math.round((cleared / 5) * 100);
+          st.objectiveText = `Phase 1 · Clear Matt Thomas’s dockside strike force (${cleared} / 5)`;
+          if (aliveHostiles === 0) {
+            st.stageIndex = 1;
+            st.progressPct = 0;
+            st.objectiveText = 'Phase 2 · Guard Ananya’s port-tariff archive upload (0%)';
+            st.targetPoint = { x: 26, z: 28, radius: 14 };
+            this.spawnNpc('pedestrian', 14, 24, undefined, false, 'mercenary', true);
+            this.spawnNpc('pedestrian', 38, 24, undefined, false, 'mercenary', true);
+            this.audio.playPickup();
+          }
+        } else {
+          const nearHub = Math.hypot(px - 26, pz - 28) <= 36;
+          if (nearHub) {
+            st.progressPct = Math.min(100, (st.progressPct ?? 0) + dt * 2.4);
+          }
+          const pct = Math.round(st.progressPct ?? 0);
+          st.objectiveText = nearHub
+            ? `Phase 2 · Guard Ananya’s port-tariff upload (${pct}%)`
+            : `Return to Fort Kochi Hub to keep tariff upload alive (${pct}%)`;
+          if (st.waveIndex === 0 && pct >= 48) {
+            st.waveIndex = 1;
+            this.spawnNpc('pedestrian', 26, 44, undefined, false, 'mercenary', true);
+            this.spawnNpc('pedestrian', 12, 34, undefined, false, 'mercenary', true);
+            this.spawnNpc('pedestrian', 40, 34, undefined, false, 'mercenary', true);
+          }
+          if (pct >= 100) {
+            this.completeStoryMission();
+            return;
+          }
+        }
+        break;
+      }
+      case 'ch4_m1_coastal_cipher': {
+        if (st.stageIndex === 0) {
+          const pts = [
+            { x: -34, z: 90, radius: 11 },
+            { x: 24, z: 90, radius: 11 },
+            { x: 90, z: 28, radius: 11 },
+            { x: 24, z: -34, radius: 11 },
+          ];
+          const cp = pts[st.checkpointIndex];
+          if (cp && Math.hypot(px - cp.x, pz - cp.z) <= cp.radius) {
+            st.checkpointIndex++;
+            st.progressPct = Math.round((st.checkpointIndex / pts.length) * 100);
+            this.audio.playPickup();
+            if (st.checkpointIndex >= pts.length) {
+              st.stageIndex = 1;
+              st.progressPct = 0;
+              st.timerSec = 95;
+              this.spawnStoryProp('relay', 18, -30);
+              this.spawnStoryProp('relay', 30, -30);
+              this.spawnStoryProp('relay', 24, -40);
+              this.spawnNpc('pedestrian', 16, -26, undefined, false, 'mercenary', true);
+              this.spawnNpc('pedestrian', 32, -26, undefined, false, 'mercenary', true);
+              this.spawnNpc('pedestrian', 24, -44, undefined, false, 'mercenary', true);
+              st.objectiveText = 'Destroy 3 Vizhinjam encryption relays (0 / 3)';
+              st.targetPoint = { x: 18, z: -30, radius: 9 };
+            } else {
+              st.objectiveText = `Coastline Riders Run · Checkpoint ${st.checkpointIndex + 1} / ${pts.length}`;
+              st.targetPoint = pts[st.checkpointIndex];
+            }
+          }
+        } else {
+          const remaining = this.storyProps.filter((p) => !p.destroyed);
+          const doneCount = 3 - remaining.length;
+          st.progressPct = Math.round((doneCount / 3) * 100);
+          st.objectiveText = `Destroy 3 Vizhinjam encryption relays (${doneCount} / 3)`;
+          if (remaining.length === 0) {
+            this.completeStoryMission();
+            return;
+          }
+          st.targetPoint = { x: remaining[0].x, z: remaining[0].z, radius: 9 };
+        }
+        break;
+      }
+      case 'ch4_m2_data_vault': {
+        if (st.stageIndex === 0) {
+          const cleared = Math.max(0, 5 - aliveHostiles);
+          st.progressPct = Math.round((cleared / 5) * 100);
+          st.objectiveText = `Phase 1 · Eliminate P.K. Nair’s Data Vault guards (${cleared} / 5)`;
+          if (aliveHostiles === 0) {
+            st.stageIndex = 1;
+            st.progressPct = 0;
+            st.objectiveText = 'Phase 2 · Guard Meenu’s master decryption link (0%)';
+            st.targetPoint = { x: -34, z: -34, radius: 14 };
+            this.spawnNpc('pedestrian', -48, -34, undefined, false, 'mercenary', true);
+            this.spawnNpc('pedestrian', -20, -34, undefined, false, 'mercenary', true);
+            this.audio.playPickup();
+          }
+        } else {
+          const nearVault = Math.hypot(px - -34, pz - -34) <= 36;
+          if (nearVault) {
+            st.progressPct = Math.min(100, (st.progressPct ?? 0) + dt * 2.4);
+          }
+          const pct = Math.round(st.progressPct ?? 0);
+          st.objectiveText = nearVault
+            ? `Phase 2 · Guard Meenu’s master decryption link (${pct}%)`
+            : `Return to Kowdiar Vault to protect decryption (${pct}%)`;
+          if (st.waveIndex === 0 && pct >= 50) {
+            st.waveIndex = 1;
+            this.spawnNpc('pedestrian', -34, -18, undefined, false, 'mercenary', true);
+            this.spawnNpc('pedestrian', -46, -44, undefined, false, 'mercenary', true);
+            this.spawnNpc('pedestrian', -22, -44, undefined, false, 'mercenary', true);
+          }
+          if (pct >= 100) {
+            this.completeStoryMission();
+            return;
+          }
+        }
+        break;
+      }
+      case 'ch5_m1_madras_turbo': {
+        if (st.stageIndex === 0) {
+          const pts = [
+            { x: -26, z: 92, radius: 11 },
+            { x: 36, z: 92, radius: 11 },
+            { x: 92, z: 42, radius: 11 },
+            { x: 55, z: 92, radius: 11 },
+          ];
+          const cp = pts[st.checkpointIndex];
+          if (cp && Math.hypot(px - cp.x, pz - cp.z) <= cp.radius) {
+            st.checkpointIndex++;
+            st.progressPct = Math.round((st.checkpointIndex / pts.length) * 100);
+            this.audio.playPickup();
+            if (st.checkpointIndex >= pts.length) {
+              st.stageIndex = 1;
+              st.progressPct = 0;
+              st.timerSec = 95;
+              this.spawnStoryProp('fuel', 46, 96);
+              this.spawnStoryProp('fuel', 64, 96);
+              this.spawnStoryProp('fuel', 55, 108);
+              this.spawnNpc('pedestrian', 44, 90, undefined, false, 'mercenary', true);
+              this.spawnNpc('pedestrian', 66, 90, undefined, false, 'mercenary', true);
+              this.spawnNpc('pedestrian', 55, 102, undefined, false, 'mercenary', true);
+              st.objectiveText = 'Destroy 3 Chennai port pipeline depots (0 / 3)';
+              st.targetPoint = { x: 46, z: 96, radius: 9 };
+            } else {
+              st.objectiveText = `Marina Drift Circuit · Checkpoint ${st.checkpointIndex + 1} / ${pts.length}`;
+              st.targetPoint = pts[st.checkpointIndex];
+            }
+          }
+        } else {
+          const remaining = this.storyProps.filter((p) => !p.destroyed);
+          const doneCount = 3 - remaining.length;
+          st.progressPct = Math.round((doneCount / 3) * 100);
+          st.objectiveText = `Destroy 3 Chennai port pipeline depots (${doneCount} / 3)`;
+          if (remaining.length === 0) {
+            this.completeStoryMission();
+            return;
+          }
+          st.targetPoint = { x: remaining[0].x, z: remaining[0].z, radius: 9 };
+        }
+        break;
+      }
+      case 'ch5_m2_shipping_chokepoint': {
+        if (st.stageIndex === 0) {
+          if (st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+            st.stageIndex = 1;
+            st.objectiveText = `Neutralize Suri Reddy’s tender guards (${Math.max(0, 3 - aliveHostiles)} / 3)`;
+            this.audio.playPickup();
+          }
+        } else if (st.stageIndex === 1) {
+          st.objectiveText = `Neutralize Suri Reddy’s tender guards (${Math.max(0, 3 - aliveHostiles)} / 3)`;
+          if (aliveHostiles === 0) {
+            st.stageIndex = 2;
+            st.objectiveText = 'Deliver rigged tender dossier to Divya at Marina Lighthouse';
+            st.targetPoint = { x: 36, z: 92, radius: 11 };
+            this.audio.playPickup();
+          }
+        } else if (st.stageIndex === 2 && st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'ch6_m1_ring_road_convoy': {
+        if (st.stageIndex === 0) {
+          const remaining = this.storyProps.filter((p) => !p.destroyed);
+          const doneCount = 3 - remaining.length;
+          st.progressPct = Math.round((doneCount / 3) * 100);
+          st.objectiveText = `Destroy 3 Aegis command relays on Ring Road (${doneCount} / 3)`;
+          if (remaining.length === 0) {
+            st.stageIndex = 1;
+            st.progressPct = null;
+            st.timerSec = 100;
+            const courier = this.spawnVehicle('suv', -38, 38, Math.PI * 0.5, 'none');
+            courier.isStoryTarget = true;
+            courier.hp = 250;
+            st.targetVehicleId = courier.id;
+            this.spawnNpc('pedestrian', -44, 34, undefined, false, 'mercenary', true);
+            this.spawnNpc('pedestrian', -32, 34, undefined, false, 'mercenary', true);
+            this.spawnNpc('pedestrian', -38, 44, undefined, false, 'mercenary', true);
+            st.objectiveText = 'Eliminate Bansal’s Ring Road courier squad (0 / 3)';
+            st.targetPoint = { x: -38, z: 38, radius: 13 };
+            this.audio.playPickup();
+          } else {
+            st.targetPoint = { x: remaining[0].x, z: remaining[0].z, radius: 9 };
+          }
+        } else if (st.stageIndex === 1) {
+          const cleared = Math.max(0, 3 - aliveHostiles);
+          st.objectiveText = `Eliminate Bansal’s Ring Road courier squad (${cleared} / 3)`;
+          if (aliveHostiles === 0) {
+            st.stageIndex = 2;
+            st.objectiveText = 'Deliver master courier drive to Yamuna Ghat & evade 3★ alert';
+            st.targetPoint = { x: 92, z: 38, radius: 11 };
+            this.wantedLevel = 3;
+            this.wantedHeat = 220;
+            this.wantedDecayTimer = BombayGameEngine.WANTED_COOLDOWN_SEC;
+            this.audio.playPickup();
+          }
+        } else if (st.stageIndex === 2 && st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.wantedLevel = 0;
+          this.wantedHeat = 0;
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'ch6_m2_command_hub_finale': {
+        if (st.stageIndex === 0) {
+          const cleared = Math.max(0, 6 - aliveHostiles);
+          st.progressPct = Math.round((cleared / 6) * 100);
+          st.objectiveText = `Phase 1 · Clear D.K. Bansal’s Kartavya Path guard (${cleared} / 6)`;
+          if (aliveHostiles === 0) {
+            st.stageIndex = 1;
+            st.progressPct = 0;
+            st.objectiveText = 'Phase 2 · Defend Rhea’s 6-city expose broadcast (0%)';
+            st.targetPoint = { x: 0, z: 38, radius: 15 };
+            this.spawnNpc('pedestrian', -14, 34, undefined, false, 'mercenary', true);
+            this.spawnNpc('pedestrian', 14, 34, undefined, false, 'mercenary', true);
+            this.audio.playPickup();
+          }
+        } else if (st.stageIndex === 1) {
+          const nearTower = Math.hypot(px - 0, pz - 38) <= 36;
+          if (nearTower) {
+            st.progressPct = Math.min(100, (st.progressPct ?? 0) + dt * 2.2);
+          }
+          const pct = Math.round(st.progressPct ?? 0);
+          st.objectiveText = nearTower
+            ? `Phase 2 · Defend Rhea’s 6-city expose broadcast (${pct}%)`
+            : `Return to Kartavya broadcast tower (${pct}%)`;
+          if (st.waveIndex === 0 && pct >= 50) {
+            st.waveIndex = 1;
+            this.spawnNpc('pedestrian', 0, 54, undefined, false, 'mercenary', true);
+            this.spawnNpc('pedestrian', -16, 46, undefined, false, 'mercenary', true);
+            this.spawnNpc('pedestrian', 16, 46, undefined, false, 'mercenary', true);
+          }
+          if (pct >= 100) {
+            st.stageIndex = 2;
+            st.progressPct = null;
+            st.objectiveText = 'Phase 3 · Ring Road Showdown: Trap D.K. Bansal’s armored escape SUV at the blockade';
+            this.applyLightingPreset('noon');
+            const playerCar = this.spawnVehicle('suv', -90, 92, Math.PI * 0.5, 'none');
+            this.activeVehicle = playerCar;
+            this.playerVisuals.root.visible = false;
+            this.playerX = playerCar.x;
+            this.playerZ = playerCar.z;
+            this.playerY = 0;
+
+            const bansalSuv = this.spawnVehicle('suv', -56, 92, Math.PI * 0.5, 'none');
+            bansalSuv.isStoryTarget = true;
+            bansalSuv.hp = 290;
+            st.targetVehicleId = bansalSuv.id;
+
+            this.spawnVehicle('police', 80, 89, -Math.PI * 0.5, 'none');
+            this.spawnVehicle('police', 80, 95, -Math.PI * 0.5, 'none');
+            st.targetPoint = { x: 72, z: 92, radius: 14 };
+            this.audio.playPickup();
+          }
+        } else if (st.stageIndex === 2) {
+          const bansalSuv = this.vehicles.find((v) => v.id === st.targetVehicleId);
+          if (bansalSuv && !bansalSuv.destroyed) {
+            if (bansalSuv.x < 70) {
+              bansalSuv.vx = 13.8;
+              bansalSuv.vz = THREE.MathUtils.clamp((92 - bansalSuv.z) * 1.5, -4, 4);
+              bansalSuv.x += bansalSuv.vx * dt;
+              bansalSuv.z += bansalSuv.vz * dt;
+              bansalSuv.yaw = Math.PI * 0.5;
+              bansalSuv.visuals.root.position.set(bansalSuv.x, bansalSuv.y, bansalSuv.z);
+              bansalSuv.visuals.root.rotation.y = bansalSuv.yaw;
+            }
+            const distToBansal = Math.hypot(px - bansalSuv.x, pz - bansalSuv.z);
+            const atBlockade = Math.hypot(px - 72, pz - 92) <= 14;
+            if (bansalSuv.hp < bansalSuv.cfg.maxHp * 0.45 || (atBlockade && distToBansal < 24)) {
+              this.completeStoryMission();
+              return;
+            }
+          } else if (st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+            this.completeStoryMission();
+            return;
+          }
+        }
+        break;
+      }
+      case 'post_sg_drift': {
+        const sgPts = [
+          { x: 40, z: 92, radius: 11 },
+          { x: 94, z: 38, radius: 11 },
+          { x: 40, z: -28, radius: 11 },
+          { x: -40, z: -28, radius: 11 },
+          { x: -40, z: 92, radius: 11 },
+        ];
+        const cp = sgPts[st.checkpointIndex];
+        if (cp && Math.hypot(px - cp.x, pz - cp.z) <= cp.radius) {
+          st.checkpointIndex++;
+          st.progressPct = Math.round((st.checkpointIndex / sgPts.length) * 100);
+          this.audio.playPickup();
+          if (st.checkpointIndex >= sgPts.length) {
+            this.completeStoryMission();
+            return;
+          }
+          st.objectiveText = `SG Highway Midnight Sprint · Checkpoint ${st.checkpointIndex + 1} / ${sgPts.length}`;
+          st.targetPoint = sgPts[st.checkpointIndex];
+        }
+        break;
+      }
+      case 'post_backwater_haul': {
+        if (st.stageIndex === 0) {
+          const cleared = Math.max(0, 5 - aliveHostiles);
+          st.progressPct = Math.round((cleared / 5) * 100);
+          st.objectiveText = `Clear Aegis Maritime holdouts at Fort Kochi Quay (${cleared} / 5)`;
+          if (aliveHostiles === 0) {
+            st.stageIndex = 1;
+            st.progressPct = null;
+            st.timerSec = 70;
+            st.objectiveText = 'Deliver cleared shipping packet to Fort Kochi Pier Depot';
+            st.targetPoint = { x: 26, z: 28, radius: 11 };
+            this.audio.playPickup();
+          }
+        } else if (st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
+      case 'post_capital_convoy': {
+        if (st.stageIndex === 0) {
+          const cleared = Math.max(0, 5 - aliveHostiles);
+          st.progressPct = Math.round((cleared / 5) * 100);
+          st.objectiveText = `Sweep Aegis enforcers at Connaught Circle South (${cleared} / 5)`;
+          if (aliveHostiles === 0) {
+            st.stageIndex = 1;
+            st.progressPct = null;
+            st.timerSec = 105;
+            st.objectiveText = 'Deliver 6-city audit packet to IGI Airport Terminal Gate';
+            st.targetPoint = { x: 146, z: 0, radius: 13 };
+            this.audio.playPickup();
+          }
+        } else if (st.targetPoint && Math.hypot(px - st.targetPoint.x, pz - st.targetPoint.z) <= st.targetPoint.radius) {
+          this.completeStoryMission();
+          return;
+        }
+        break;
+      }
     }
 
     this.syncStoryBeacon(st.targetPoint);
@@ -8058,14 +9188,17 @@ export class BombayGameEngine {
   }
 
   private finalizeMissionRewards(spec: StoryMissionSpec): void {
-    this.money += spec.rewardCash;
+    const hadCh2Bonus = this.completedMissionIds.includes('ch2_m2_highway_ledger');
+    const cashAward = Math.round(spec.rewardCash * (hadCh2Bonus ? 1.15 : 1));
+    this.money += cashAward;
     this.bharatCoins += spec.rewardCoins;
     this.persistStore();
 
     if (!this.completedMissionIds.includes(spec.id)) {
       this.completedMissionIds = [...this.completedMissionIds, spec.id];
     }
-    if (spec.id === 'm11_nariman_finale') {
+    this.syncChapterPerks();
+    if (spec.id === 'ch6_m2_command_hub_finale') {
       this.campaignCompleted = true;
     }
     saveStoryProgress({
@@ -8073,16 +9206,26 @@ export class BombayGameEngine {
       campaignCompleted: this.campaignCompleted,
     });
 
+    const clearedChapter = STORY_CHAPTERS.find((ch) => ch.finaleMissionId === spec.id);
+    const cityLabel = CITY_CONFIGS[spec.cityId]?.name ?? 'Mumbai';
+    const handoffNotice = clearedChapter
+      ? `${clearedChapter.handoffNext} (Perk Unlocked: ${clearedChapter.unlockPerk})`
+      : undefined;
+
     this.storyResult = {
       status: 'completed',
       missionId: spec.id,
+      cityId: spec.cityId,
       title: `${spec.title} Completed`,
       subtitle:
-        spec.id === 'm11_nariman_finale'
-          ? 'Rathore is in Crime Branch custody and post-game Mumbai contracts are unlocked!'
-          : `${spec.actLabel} · Payout credited to your Mumbai wallet.`,
-      rewardCash: spec.rewardCash,
+        spec.id === 'ch6_m2_command_hub_finale'
+          ? 'Aegis Horizon has collapsed nationwide across all 6 cities! Master Fixer & all cross-city contracts are unlocked.'
+          : clearedChapter
+            ? `Chapter ${clearedChapter.chapterNumber} (${cityLabel}) cleared! Evidence is syncing to the next regional bureau.`
+            : `${spec.actLabel} · Payout credited to your ${cityLabel} wallet.`,
+      rewardCash: cashAward,
       rewardCoins: spec.rewardCoins,
+      handoffNotice,
     };
     this.clearAllInputs();
     this.audio.playPickup();
@@ -8098,6 +9241,7 @@ export class BombayGameEngine {
     this.storyResult = {
       status: 'failed',
       missionId: spec.id,
+      cityId: spec.cityId,
       title: `${spec.title} Failed`,
       subtitle: reason,
       rewardCash: 0,
@@ -8328,6 +9472,8 @@ export class BombayGameEngine {
     return {
       storyModeActive: Boolean(this.storyMission || cs || this.storyResult),
       activeMissionId: this.storyMission?.spec.id ?? cs?.mission.id ?? null,
+      activeChapterNumber:
+        this.storyMission?.spec.chapterNumber ?? cs?.mission.chapterNumber ?? null,
       missionTitle: this.storyMission?.spec.title ?? cs?.mission.title ?? '',
       missionActLabel: this.storyMission?.spec.actLabel ?? cs?.mission.actLabel ?? '',
       objectiveText: this.storyMission?.objectiveText ?? '',
@@ -8338,10 +9484,12 @@ export class BombayGameEngine {
       speedLimitKmh: this.storyMission?.speedLimitKmh ?? null,
       suspicionPct: this.storyMission?.suspicionPct ?? null,
       completedMissionIds: this.completedMissionIds,
+      completedChapterNumbers: this.getCompletedChapterNumbers(),
       campaignCompleted: this.campaignCompleted,
       cutscene: cs && activeFrame
         ? {
             active: true,
+            cityLabel: cs.spec.cityLabel,
             slateTitle: cs.spec.slateTitle,
             locationLabel: cs.spec.locationLabel,
             speaker: activeFrame.speaker,

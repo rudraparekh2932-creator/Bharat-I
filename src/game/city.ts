@@ -56,8 +56,12 @@ export interface CityBuildResult {
   roadCoords: number[]; // North-South avenue X coordinates
   roadCoordsX: number[];
   roadCoordsZ: number[]; // East-West avenue Z coordinates
+  coreRoadCoordsX: number[];
+  coreRoadCoordsZ: number[];
   defaultSpawn: { x: number; z: number; yaw: number };
   centerPos: { x: number; z: number };
+  worldMinX: number;
+  worldMinZ: number;
   worldHalfSize: number;
   worldMaxX: number;
   airportCoords: { x: number; z: number };
@@ -90,8 +94,10 @@ export function buildIndianCity(
     return m;
   };
 
-  const worldHalfSize = 132;
-  const worldMaxX = 248;
+  const worldMinX = -960;
+  const worldMaxX = 1120;
+  const worldMinZ = -1140;
+  const worldHalfSize = 1140;
 
   // Completely unique street grids, spawns, and central plaza coordinates per city
   const cityGridSpecs: Record<
@@ -141,8 +147,10 @@ export function buildIndianCity(
     },
   };
   const gridSpec = cityGridSpecs[cityId];
-  const roadCoordsX = gridSpec.rx;
-  const roadCoordsZ = gridSpec.rz;
+  const coreRoadCoordsX = gridSpec.rx;
+  const coreRoadCoordsZ = gridSpec.rz;
+  const roadCoordsX = [-880, -680, -480, -280, ...coreRoadCoordsX, 340, 560, 780, 980];
+  const roadCoordsZ = [-1060, -860, -660, -460, -260, ...coreRoadCoordsZ];
   const roadCoords = roadCoordsX;
   const roadWidth = 14;
   const buildings: BuildingFootprint[] = [];
@@ -159,7 +167,7 @@ export function buildIndianCity(
     uRainIntensity: { value: 0.45 },
   };
 
-  // 1. Base City & Airport Pavement Ground (stops cleanly at sea wall z = 119.5 so water renders cleanly)
+  // 1. Base City & Airport Pavement Ground (stops cleanly at sea wall z = 119.5 across the 2.1km metro width)
   const groundMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.sidewalkMap,
@@ -174,9 +182,9 @@ export function buildIndianCity(
       envMapIntensity: 0.9,
     }),
   );
-  const ground = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(460, 290)), groundMat);
+  const ground = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2120, 1280)), groundMat);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(60, 0, -25.5);
+  ground.position.set(80, 0, -520);
   ground.receiveShadow = !isLowSpec;
   group.add(ground);
 
@@ -268,11 +276,11 @@ export function buildIndianCity(
     }
   };
   const seaWaterMesh = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(760, 262, isLowSpec ? 20 : 48, isLowSpec ? 10 : 24)),
+    trackGeo(new THREE.PlaneGeometry(2400, 720, isLowSpec ? 24 : 56, isLowSpec ? 12 : 28)),
     seaMat,
   );
   seaWaterMesh.rotation.x = -Math.PI / 2;
-  seaWaterMesh.position.set(60, -0.35, 249.5);
+  seaWaterMesh.position.set(80, -0.35, 479.5);
   group.add(seaWaterMesh);
 
   // Define City-Specific Walkable Sandy Beaches along the Waterfront (clear of docks at ±55 and bridges/nets/lighthouses)
@@ -335,13 +343,13 @@ export function buildIndianCity(
       }
     }
 
-    let cursorX = -170;
+    let cursorX = -960;
     const segments: [number, number][] = [];
     for (const [gx0, gx1] of mergedGaps) {
       if (gx0 > cursorX + 0.4) segments.push([cursorX, gx0]);
       cursorX = Math.max(cursorX, gx1);
     }
-    if (cursorX < 290 - 0.4) segments.push([cursorX, 290]);
+    if (cursorX < 1120 - 0.4) segments.push([cursorX, 1120]);
 
     for (const [sx0, sx1] of segments) {
       const segW = sx1 - sx0;
@@ -957,28 +965,47 @@ export function buildIndianCity(
   );
   attachWetRainShader(intersectionMat);
 
-  // Horizontal (East-West) & Vertical (North-South) avenues (1 batched InstancedMesh)
-  const roadSpanX = roadCoordsX[3] - roadCoordsX[0] + 60;
-  const roadMidX = (roadCoordsX[0] + roadCoordsX[3]) * 0.5;
-  const roadSpanZ = roadCoordsZ[3] - roadCoordsZ[0] + 58;
-  const roadMidZ = (roadCoordsZ[0] + roadCoordsZ[3]) * 0.5;
+  // Horizontal (East-West) & Vertical (North-South) avenues across the full 2.1km metro grid (1 batched InstancedMesh)
+  const coreSpanX = coreRoadCoordsX[3] - coreRoadCoordsX[0] + 60;
+  const coreMidX = (coreRoadCoordsX[0] + coreRoadCoordsX[3]) * 0.5;
+  const coreSpanZ = coreRoadCoordsZ[3] - coreRoadCoordsZ[0] + 58;
+  const coreMidZ = (coreRoadCoordsZ[0] + coreRoadCoordsZ[3]) * 0.5;
 
   const roadMatrices: THREE.Matrix4[] = [];
+  const pushRoadSeg = (cx: number, cz: number, w: number, d: number, yPos: number, horizontal: boolean) => {
+    batchDummy.position.set(cx, yPos, cz);
+    batchDummy.rotation.set(-Math.PI / 2, 0, horizontal ? Math.PI / 2 : 0);
+    batchDummy.scale.set(horizontal ? d : w, horizontal ? w : d, 1);
+    batchDummy.updateMatrix();
+    roadMatrices.push(batchDummy.matrix.clone());
+    roads.push({ x: cx, z: cz, w, d });
+  };
+
+  // North-South avenues: core downtown streets extend north to -1130; outer suburbs span -1130..112
   for (const rcx of roadCoordsX) {
-    batchDummy.position.set(rcx, 0.02, roadMidZ);
-    batchDummy.rotation.set(-Math.PI / 2, 0, 0);
-    batchDummy.scale.set(roadWidth, roadSpanZ, 1);
-    batchDummy.updateMatrix();
-    roadMatrices.push(batchDummy.matrix.clone());
-    roads.push({ x: rcx, z: roadMidZ, w: roadWidth, d: roadSpanZ });
+    const isCoreX = rcx >= coreRoadCoordsX[0] - 2 && rcx <= coreRoadCoordsX[3] + 2;
+    const zMin = -1130;
+    const zMax = isCoreX ? Math.max(coreMidZ + coreSpanZ * 0.5, 112) : 112;
+    pushRoadSeg(rcx, (zMin + zMax) * 0.5, roadWidth, zMax - zMin, 0.02, false);
   }
+
+  // East-West avenues: North expressways clear the 624m runway (z <= -660) continuously; middle bands split around airport (x = 114..256)
   for (const rcz of roadCoordsZ) {
-    batchDummy.position.set(roadMidX, 0.025, rcz);
-    batchDummy.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
-    batchDummy.scale.set(roadWidth, roadSpanX, 1);
-    batchDummy.updateMatrix();
-    roadMatrices.push(batchDummy.matrix.clone());
-    roads.push({ x: roadMidX, z: rcz, w: roadSpanX, d: roadWidth });
+    if (rcz <= -650) {
+      pushRoadSeg(80, rcz, 2060, roadWidth, 0.025, true);
+    } else if (rcz < coreRoadCoordsZ[0] - 10) {
+      // West Metro (-950 .. 114) and East Metro (256 .. 1110)
+      pushRoadSeg((-950 + 114) * 0.5, rcz, 1064, roadWidth, 0.025, true);
+      pushRoadSeg((256 + 1110) * 0.5, rcz, 854, roadWidth, 0.025, true);
+    } else {
+      // Core downtown segment + West & East Metro outer extensions
+      pushRoadSeg(coreMidX, rcz, coreSpanX, roadWidth, 0.025, true);
+      const coreLeftEdge = coreMidX - coreSpanX * 0.5;
+      if (coreLeftEdge > -945) {
+        pushRoadSeg((-950 + coreLeftEdge) * 0.5, rcz, coreLeftEdge + 950, roadWidth, 0.025, true);
+      }
+      pushRoadSeg((256 + 1110) * 0.5, rcz, 854, roadWidth, 0.025, true);
+    }
   }
   createInstancedBatch(unitPlaneGeo, roadMat, roadMatrices, false, true);
 
@@ -996,6 +1023,7 @@ export function buildIndianCity(
   const crossMatrices: THREE.Matrix4[] = [];
   for (const rx of roadCoordsX) {
     for (const rz of roadCoordsZ) {
+      if (rx > 114 && rx < 256 && rz > -560) continue;
       batchDummy.position.set(rx, 0.032, rz);
       batchDummy.rotation.set(-Math.PI / 2, 0, 0);
       batchDummy.scale.set(roadWidth + 0.5, roadWidth + 0.5, 1);
@@ -1021,15 +1049,15 @@ export function buildIndianCity(
   createInstancedBatch(unitPlaneGeo, intersectionMat, intersectionMatrices, false, true);
   createInstancedBatch(unitPlaneGeo, crossMat, crossMatrices);
 
-  // Indian Yellow-Black Speed Breakers (aligned to each city's actual road grid)
+  // Indian Yellow-Black Speed Breakers (aligned to each city's downtown road grid)
   const speedBreakerMat = trackMat(
     new THREE.MeshStandardMaterial({ color: 0xd9a11e, roughness: 0.7 }),
   );
   const breakerCoords: [number, number, boolean][] = [
-    [roadCoordsX[1], -2, false],
-    [roadCoordsX[2], 58, false],
-    [0, roadCoordsZ[1], true],
-    [-60, roadCoordsZ[2], true],
+    [coreRoadCoordsX[1], -2, false],
+    [coreRoadCoordsX[2], 58, false],
+    [0, coreRoadCoordsZ[1], true],
+    [-60, coreRoadCoordsZ[2], true],
   ];
   const breakerMatrices: THREE.Matrix4[] = [];
   for (const [bx, bz, horizontal] of breakerCoords) {
@@ -1173,14 +1201,14 @@ export function buildIndianCity(
   let bIndex = 0;
 
   for (let col = 0; col < 3; col++) {
-    const bx0 = roadCoordsX[col];
-    const bx1 = roadCoordsX[col + 1];
+    const bx0 = coreRoadCoordsX[col];
+    const bx1 = coreRoadCoordsX[col + 1];
     const bx = (bx0 + bx1) * 0.5;
     const usableW = bx1 - bx0 - roadWidth - 6;
 
     for (let row = 0; row < 3; row++) {
-      const bz0 = roadCoordsZ[row];
-      const bz1 = roadCoordsZ[row + 1];
+      const bz0 = coreRoadCoordsZ[row];
+      const bz1 = coreRoadCoordsZ[row + 1];
       const bz = (bz0 + bz1) * 0.5;
       const usableD = bz1 - bz0 - roadWidth - 6;
 
@@ -1896,6 +1924,115 @@ export function buildIndianCity(
     bIndex++;
   }
 
+  // 4A. EXPANDED MULTI-KILOMETER METROPOLIS DISTRICTS (Instanced High-Rises, Mid-Rises & Suburban Blocks)
+  {
+    const metroCols: [number, number][] = [];
+    for (let i = 0; i < roadCoordsX.length - 1; i++) {
+      metroCols.push([roadCoordsX[i], roadCoordsX[i + 1]]);
+    }
+    metroCols.push([worldMinX + 12, roadCoordsX[0]]);
+    metroCols.push([roadCoordsX[roadCoordsX.length - 1], worldMaxX - 12]);
+
+    const metroRows: [number, number][] = [];
+    for (let j = 0; j < roadCoordsZ.length - 1; j++) {
+      metroRows.push([roadCoordsZ[j], roadCoordsZ[j + 1]]);
+    }
+    metroRows.push([worldMinZ + 12, roadCoordsZ[0]]);
+
+    const cityTowerColors: Record<CityId, string[]> = {
+      mumbai: ['#4b5563', '#64748b', '#5c5952', '#3f4a59'],
+      ahmedabad: ['#8c6d53', '#78624d', '#94785b', '#665b50'],
+      kochi: ['#6f5e53', '#7e6656', '#615d55', '#875c48'],
+      delhi: ['#7c5347', '#6c5a52', '#876355', '#554d47'],
+      chennai: ['#76695d', '#5c6670', '#856e58', '#685f57'],
+      thiruvananthapuram: ['#6e6052', '#7a5848', '#5e6354', '#876550'],
+    };
+    const outerPalette = cityTowerColors[cityId];
+
+    for (let ci = 0; ci < metroCols.length; ci++) {
+      const [x0, x1] = metroCols[ci];
+      const spanW = x1 - x0;
+      if (spanW < 36) continue;
+      const midX = (x0 + x1) * 0.5;
+
+      for (let ri = 0; ri < metroRows.length; ri++) {
+        const [z0, z1] = metroRows[ri];
+        const spanD = z1 - z0;
+        if (spanD < 36) continue;
+        const midZ = (z0 + z1) * 0.5;
+
+        // Skip downtown core & international airport runway/apron corridor
+        if (midX > -135 && midX < 270 && midZ > -135 && midZ < 120) continue;
+        if (midX > 98 && midX < 272 && midZ > -565 && midZ < 120) continue;
+
+        const lotOffsets: [number, number][] = [
+          [-spanW * 0.24, -spanD * 0.24],
+          [spanW * 0.24, -spanD * 0.24],
+          [-spanW * 0.24, spanD * 0.24],
+          [spanW * 0.24, spanD * 0.24],
+        ];
+        const maxSubW = Math.min(46, spanW * 0.34);
+        const maxSubD = Math.min(46, spanD * 0.34);
+
+        for (let li = 0; li < lotOffsets.length; li++) {
+          // Leave occasional open courtyards / parks for realistic skyline breathing room
+          if ((ci * 7 + ri * 11 + li * 3) % 7 === 0) continue;
+          const [ox, oz] = lotOffsets[li];
+          const cx = midX + ox;
+          const cz = midZ + oz;
+
+          // Keep clear of all avenues & outer perimeter bounds
+          if (cx < worldMinX + 22 || cx > worldMaxX - 22 || cz < worldMinZ + 22 || cz > 92) continue;
+          if (cx > 102 && cx < 268 && cz > -555) continue;
+
+          const seed = Math.abs(ci * 31 + ri * 17 + li * 13);
+          const w = Math.max(16, maxSubW * (0.68 + ((seed % 5) * 0.06)));
+          const d = Math.max(16, maxSubD * (0.68 + (((seed >> 2) % 5) * 0.06)));
+
+          // Landmark skyscrapers closer to downtown & coastal corridors; lower density toward deep suburbs
+          const radial = Math.hypot(cx, cz);
+          const tallFactor = radial < 580 ? 1.35 : radial < 900 ? 1.05 : 0.82;
+          const baseH = isKeralaCity
+            ? 12 + (seed % 16)
+            : cityId === 'mumbai' || cityId === 'delhi'
+              ? 20 + (seed % 42)
+              : 16 + (seed % 28);
+          const h = Math.round(baseH * tallFactor);
+
+          batchDummy.position.set(cx, h * 0.5, cz);
+          batchDummy.rotation.set(0, 0, 0);
+          batchDummy.scale.set(w, h, d);
+          batchDummy.updateMatrix();
+          facadeBuckets[bIndex % facadeMaterials.length].push(batchDummy.matrix.clone());
+
+          batchDummy.position.set(cx, h + 0.35, cz);
+          batchDummy.rotation.set(0, 0, 0);
+          batchDummy.scale.set(w + 0.6, 0.7, d + 0.6);
+          batchDummy.updateMatrix();
+          concreteRimMatrices.push(batchDummy.matrix.clone());
+
+          if (isKeralaCity && h < 26) {
+            batchDummy.position.set(cx, h + 1.8, cz);
+            batchDummy.rotation.set(0, Math.PI / 4, 0);
+            batchDummy.scale.set(w * 0.76, 3.2, d * 0.76);
+            batchDummy.updateMatrix();
+            tiledRoofMatrices.push(batchDummy.matrix.clone());
+          }
+
+          buildings.push({
+            x: cx,
+            z: cz,
+            w,
+            d,
+            h,
+            color: outerPalette[seed % outerPalette.length],
+          });
+          bIndex++;
+        }
+      }
+    }
+  }
+
   // Flush batched city building & architectural InstancedMeshes
   facadeBuckets.forEach((mats, i) =>
     createInstancedBatch(unitBoxGeo, facadeMaterials[i], mats, true, true),
@@ -2426,6 +2563,7 @@ export function buildIndianCity(
     for (const rz of roadCoordsZ) {
       if (Math.abs(tz - rz) < 8.1) return false;
     }
+    if (tx > 110 && tx < 258 && tz > -555) return false;
     if (cityId === 'delhi' && Math.hypot(tx, tz) < 29.5) return false;
     for (const b of buildings) {
       if (Math.abs(tx - b.x) < b.w * 0.5 + 1.8 && Math.abs(tz - b.z) < b.d * 0.5 + 1.8) {
@@ -2440,19 +2578,19 @@ export function buildIndianCity(
 
   const rawTreeCandidates: [number, number][] = [];
   const blockCentersX = [
-    (roadCoordsX[0] + roadCoordsX[1]) * 0.5,
-    (roadCoordsX[1] + roadCoordsX[2]) * 0.5,
-    (roadCoordsX[2] + roadCoordsX[3]) * 0.5,
+    (coreRoadCoordsX[0] + coreRoadCoordsX[1]) * 0.5,
+    (coreRoadCoordsX[1] + coreRoadCoordsX[2]) * 0.5,
+    (coreRoadCoordsX[2] + coreRoadCoordsX[3]) * 0.5,
   ];
   const blockCentersZ = [
-    (roadCoordsZ[0] + roadCoordsZ[1]) * 0.5,
-    (roadCoordsZ[1] + roadCoordsZ[2]) * 0.5,
-    (roadCoordsZ[2] + roadCoordsZ[3]) * 0.5,
+    (coreRoadCoordsZ[0] + coreRoadCoordsZ[1]) * 0.5,
+    (coreRoadCoordsZ[1] + coreRoadCoordsZ[2]) * 0.5,
+    (coreRoadCoordsZ[2] + coreRoadCoordsZ[3]) * 0.5,
   ];
   for (const bxMid of blockCentersX) {
     rawTreeCandidates.push([bxMid - 11, 113.2], [bxMid, 114.6], [bxMid + 11, 113.2]);
   }
-  for (const rx of [roadCoordsX[1], roadCoordsX[2]]) {
+  for (const rx of [coreRoadCoordsX[1], coreRoadCoordsX[2]]) {
     for (const bzMid of blockCentersZ) {
       rawTreeCandidates.push([rx - 9.0, bzMid], [rx + 9.0, bzMid]);
     }
@@ -2475,6 +2613,17 @@ export function buildIndianCity(
       for (const bzMid of blockCentersZ) {
         rawTreeCandidates.push([bxMid, bzMid]);
       }
+    }
+  }
+  // Outer metro coastal promenade & suburban boulevard trees
+  for (let ox = -900; ox <= 1060; ox += 85) {
+    if (ox > -125 && ox < 260) continue;
+    rawTreeCandidates.push([ox, 114.2]);
+  }
+  for (const rx of roadCoordsX) {
+    if (rx >= -100 && rx <= 100) continue;
+    for (let oz = -960; oz <= 20; oz += 160) {
+      rawTreeCandidates.push([rx - 9.4, oz], [rx + 9.4, oz]);
     }
   }
 
@@ -2591,17 +2740,29 @@ export function buildIndianCity(
     group.add(trunkInst, canopyInst);
   }
 
-  // 6. Instanced Curved Gooseneck Sodium-Vapor Streetlights along city-specific avenues + Waterfront
+  // 6. Instanced Curved Gooseneck Sodium-Vapor Streetlights along city-specific avenues + Waterfront + Outer Expressways
   const lampPositions: [number, number, number][] = [];
-  for (const rc of [roadCoordsX[1], roadCoordsX[2]]) {
+  for (const rc of [coreRoadCoordsX[1], coreRoadCoordsX[2]]) {
     for (let z = -105; z <= 105; z += 35) {
-      if (roadCoordsZ.some((rz) => Math.abs(z - rz) < 9.5)) continue;
+      if (coreRoadCoordsZ.some((rz) => Math.abs(z - rz) < 9.5)) continue;
       lampPositions.push([rc - 8.2, z, Math.PI / 2]);
       lampPositions.push([rc + 8.2, z, -Math.PI / 2]);
     }
   }
   for (let x = -95; x <= 95; x += 28) {
     lampPositions.push([x, 117.5, Math.PI]);
+  }
+  // Outer Coastal Seawall & Metro Expressways lighting (batched cleanly via InstancedMesh)
+  for (let x = -900; x <= 1060; x += 72) {
+    if (x >= -120 && x <= 120) continue;
+    lampPositions.push([x, 117.5, Math.PI]);
+  }
+  for (const rc of roadCoordsX) {
+    if (rc >= -100 && rc <= 100) continue;
+    for (let z = -980; z <= 40; z += 140) {
+      if (roadCoordsZ.some((rz) => Math.abs(z - rz) < 12)) continue;
+      lampPositions.push([rc - 8.2, z, Math.PI / 2]);
+    }
   }
   // Airport Terminal Forecourt & Apron Floodlights
   for (const az of [-68, -26, 26, 68]) {
@@ -2696,12 +2857,12 @@ export function buildIndianCity(
 
     const overheadBanners: [number, number, number, number][] = [
       ...(cityId === 'mumbai' ? ([[0, -16.5, 0, 3.6]] as [number, number, number, number][]) : []),
-      [roadCoordsX[1], -15, 0, 7.9],
-      [roadCoordsX[1], roadCoordsZ[2] + 15, 0, 7.9],
-      [roadCoordsX[2], -15, 0, 7.9],
-      [roadCoordsX[2], roadCoordsZ[2] + 15, 0, 7.9],
-      [roadCoordsX[1] * 0.5, roadCoordsZ[2], Math.PI / 2, 7.9],
-      [roadCoordsX[2] * 0.5, roadCoordsZ[1], Math.PI / 2, 7.9],
+      [coreRoadCoordsX[1], -15, 0, 7.9],
+      [coreRoadCoordsX[1], coreRoadCoordsZ[2] + 15, 0, 7.9],
+      [coreRoadCoordsX[2], -15, 0, 7.9],
+      [coreRoadCoordsX[2], coreRoadCoordsZ[2] + 15, 0, 7.9],
+      [coreRoadCoordsX[1] * 0.5, coreRoadCoordsZ[2], Math.PI / 2, 7.9],
+      [coreRoadCoordsX[2] * 0.5, coreRoadCoordsZ[1], Math.PI / 2, 7.9],
     ];
     const halfBannerGeo = trackGeo(new THREE.PlaneGeometry(5.6, 2.2, 6, 1));
     for (const [bx, bz, rotY, spanHalf] of overheadBanners) {
@@ -2728,7 +2889,7 @@ export function buildIndianCity(
     // Sidewalk-Cantilevered Street Banner near West avenue
     {
       const sideGrp = new THREE.Group();
-      sideGrp.position.set(roadCoordsX[1] + 8.0, 0, roadCoordsZ[2] + 16.5);
+      sideGrp.position.set(coreRoadCoordsX[1] + 8.0, 0, coreRoadCoordsZ[2] + 16.5);
       const sidePost = new THREE.Mesh(bannerPostGeo, poleMat);
       sidePost.position.set(0, 3.8, 0);
       const arm = new THREE.Mesh(cableGeo, poleMat);
@@ -2858,26 +3019,26 @@ export function buildIndianCity(
   };
 
   // Scatter barricades, chai carts, crates & bollards around each city's actual intersections & sidewalks
-  spawnProp('barricade', roadCoordsX[1] + 8.5, roadCoordsZ[1] + 10.5, 0.15);
-  spawnProp('barricade', roadCoordsX[2] - 8.5, roadCoordsZ[1] + 10.5, -0.1);
-  spawnProp('barricade', roadCoordsX[1] + 8.5, roadCoordsZ[2] + 9.5, 0.2);
-  spawnProp('barricade', roadCoordsX[2] + 8.5, roadCoordsZ[2] - 9.5, Math.PI / 2);
-  spawnProp('chaicart', roadCoordsX[1] + 8.8, gridSpec.spawn.z + 1.5, 0.4);
-  spawnProp('chaicart', roadCoordsX[2] - 8.8, roadCoordsZ[1] + 10.0, -0.3);
-  spawnProp('chaicart', roadCoordsX[1] - 9.2, 20, 0);
-  spawnProp('crate', roadCoordsX[1] + 9.5, roadCoordsZ[1] + 13.5, 0.2);
-  spawnProp('crate', roadCoordsX[1] + 10.7, roadCoordsZ[1] + 13.2, -0.1);
-  spawnProp('crate', roadCoordsX[2] - 9.5, roadCoordsZ[2] - 11.5, 0.4);
-  spawnProp('crate', roadCoordsX[2] + 9.5, roadCoordsZ[1] + 11.5, 0.1);
+  spawnProp('barricade', coreRoadCoordsX[1] + 8.5, coreRoadCoordsZ[1] + 10.5, 0.15);
+  spawnProp('barricade', coreRoadCoordsX[2] - 8.5, coreRoadCoordsZ[1] + 10.5, -0.1);
+  spawnProp('barricade', coreRoadCoordsX[1] + 8.5, coreRoadCoordsZ[2] + 9.5, 0.2);
+  spawnProp('barricade', coreRoadCoordsX[2] + 8.5, coreRoadCoordsZ[2] - 9.5, Math.PI / 2);
+  spawnProp('chaicart', coreRoadCoordsX[1] + 8.8, gridSpec.spawn.z + 1.5, 0.4);
+  spawnProp('chaicart', coreRoadCoordsX[2] - 8.8, coreRoadCoordsZ[1] + 10.0, -0.3);
+  spawnProp('chaicart', coreRoadCoordsX[1] - 9.2, 20, 0);
+  spawnProp('crate', coreRoadCoordsX[1] + 9.5, coreRoadCoordsZ[1] + 13.5, 0.2);
+  spawnProp('crate', coreRoadCoordsX[1] + 10.7, coreRoadCoordsZ[1] + 13.2, -0.1);
+  spawnProp('crate', coreRoadCoordsX[2] - 9.5, coreRoadCoordsZ[2] - 11.5, 0.4);
+  spawnProp('crate', coreRoadCoordsX[2] + 9.5, coreRoadCoordsZ[1] + 11.5, 0.1);
   for (let i = -2; i <= 2; i++) {
     spawnProp('bollard', i * 5, 116.5, 0);
   }
   for (let i = 0; i < 3; i++) {
-    spawnProp('bollard', roadCoordsX[1] + 8.5, roadCoordsZ[2] + 10.5 + i * 5, 0);
-    spawnProp('bollard', roadCoordsX[2] - 8.5, roadCoordsZ[1] + 10.5 + i * 5, 0);
+    spawnProp('bollard', coreRoadCoordsX[1] + 8.5, coreRoadCoordsZ[2] + 10.5 + i * 5, 0);
+    spawnProp('bollard', coreRoadCoordsX[2] - 8.5, coreRoadCoordsZ[1] + 10.5 + i * 5, 0);
   }
 
-  // 8. CITY INTERNATIONAL AIRPORT ZONE (East side: x = 115 .. 252, z = -115 .. 115)
+  // 8. CITY INTERNATIONAL AIRPORT ZONE (East side: x = 115 .. 252, z = -530 .. 115)
   const liveryByCity: Record<CityId, number> = {
     mumbai: 0xd97706, // Saffron-gold Air Bharat
     ahmedabad: 0xea580c,
@@ -2890,7 +3051,7 @@ export function buildIndianCity(
 
   // Airport Connecting Avenues (aligned to each city's East-West avenues) into Airport Forecourt & Apron
   const connectorMatrices: THREE.Matrix4[] = [];
-  for (const cz of [roadCoordsZ[1], roadCoordsZ[2]]) {
+  for (const cz of [coreRoadCoordsZ[1], coreRoadCoordsZ[2]]) {
     batchDummy.position.set(134, 0.025, cz);
     batchDummy.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
     batchDummy.scale.set(roadWidth, 34, 1);
@@ -2898,8 +3059,8 @@ export function buildIndianCity(
     connectorMatrices.push(batchDummy.matrix.clone());
     roads.push({ x: 134, z: cz, w: 34, d: roadWidth, kind: 'road' });
   }
-  // Taxiways linking Apron (x=186) to Main Runway (x=190)
-  for (const tz of [-84, -30, 30, 84]) {
+  // Taxiways linking Apron (x=186) to Main Runway (x=204)
+  for (const tz of [-460, -260, -84, -30, 30, 84]) {
     batchDummy.position.set(184, 0.028, tz);
     batchDummy.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
     batchDummy.scale.set(14, 24, 1);
@@ -2932,7 +3093,7 @@ export function buildIndianCity(
   group.add(forecourtMesh);
   roads.push({ x: 117, z: 0, w: 18, d: 92, kind: 'apron' });
 
-  // Main Runway 09 / 27 (x = 204, 28m wide x 208m long)
+  // Main Runway 09 / 27 (x = 204, 28m wide x 624m real-scale international strip: z = -520..104)
   const runwayMat = trackMat(
     isLowSpec
       ? new THREE.MeshStandardMaterial({
@@ -2948,12 +3109,12 @@ export function buildIndianCity(
           clearcoatRoughness: 0.2,
         }),
   );
-  const runwayMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(28, 208)), runwayMat);
+  const runwayMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(28, 624)), runwayMat);
   runwayMesh.rotation.x = -Math.PI / 2;
-  runwayMesh.position.set(204, 0.036, 0);
+  runwayMesh.position.set(204, 0.036, -208);
   runwayMesh.receiveShadow = true;
   group.add(runwayMesh);
-  roads.push({ x: 204, z: 0, w: 28, d: 208, kind: 'runway' });
+  roads.push({ x: 204, z: -208, w: 28, d: 624, kind: 'runway' });
 
   // Glowing Runway Edge Lights (White side edges, Green/Red thresholds)
   const rwWhiteMat = trackMat(
@@ -2965,7 +3126,7 @@ export function buildIndianCity(
   const rwLightGeo = trackGeo(new THREE.SphereGeometry(0.18, 8, 6));
   const rwWhiteMatrices: THREE.Matrix4[] = [];
   const rwThreshMatrices: THREE.Matrix4[] = [];
-  for (let lz = -98; lz <= 98; lz += 14) {
+  for (let lz = -512; lz <= 98; lz += 28) {
     for (const lx of [189.6, 218.4]) {
       batchDummy.position.set(lx, 0.16, lz);
       batchDummy.rotation.set(0, 0, 0);
@@ -2975,7 +3136,7 @@ export function buildIndianCity(
     }
   }
   for (let lx = 191; lx <= 217; lx += 5.2) {
-    for (const lz of [-103.5, 103.5]) {
+    for (const lz of [-519.5, 103.5]) {
       batchDummy.position.set(lx, 0.16, lz);
       batchDummy.rotation.set(0, 0, 0);
       batchDummy.scale.set(1, 1, 1);
@@ -2988,11 +3149,12 @@ export function buildIndianCity(
 
   // East Airport Perimeter Blast Wall / Security Fence (x = 251)
   const fenceMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.72, metalness: 0.45 }));
-  const eastWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.4, 3.2, 234)), fenceMat);
-  eastWall.position.set(251, 1.6, 0);
+  const eastWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.4, 3.2, 648)), fenceMat);
+  eastWall.position.set(251, 1.6, -206);
   eastWall.castShadow = true;
   eastWall.receiveShadow = true;
   group.add(eastWall);
+  buildings.push({ x: 251, z: -206, w: 2.0, d: 648, h: 3.2, color: '#475569' });
 
   // Airport Passenger Terminal Building (x = 131, z = 0, spans z = -20..+20; clear of z=-30 & z=+30 roads!)
   {
@@ -3241,8 +3403,12 @@ export function buildIndianCity(
     roadCoords,
     roadCoordsX,
     roadCoordsZ,
+    coreRoadCoordsX,
+    coreRoadCoordsZ,
     defaultSpawn: gridSpec.spawn,
     centerPos: gridSpec.center,
+    worldMinX,
+    worldMinZ,
     worldHalfSize,
     worldMaxX,
     airportCoords: { x: 176, z: 0 },

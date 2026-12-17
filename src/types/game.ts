@@ -120,7 +120,62 @@ export const CITY_CONFIGS: Record<CityId, CityConfig> = {
   },
 };
 
-export const CITY_ORDER: CityId[] = ['mumbai'];
+export const CITY_ORDER: CityId[] = [
+  'mumbai',
+  'ahmedabad',
+  'kochi',
+  'delhi',
+  'chennai',
+  'thiruvananthapuram',
+];
+
+export type CheatId = 'kavach' | 'paisa50' | 'chetak' | 'cleanup' | 'garuda';
+
+export interface CheatSpec {
+  id: CheatId;
+  code: string;
+  title: string;
+  description: string;
+  toggleable: boolean;
+}
+
+export const CHEAT_SPECS: CheatSpec[] = [
+  {
+    id: 'kavach',
+    code: 'KAVACH',
+    title: 'Kavach Invincibility',
+    description: 'Toggles God Mode invincibility & restores full 100 Health, 100 Armor, and vehicle HP.',
+    toggleable: true,
+  },
+  {
+    id: 'paisa50',
+    code: 'PAISA50',
+    title: 'Bazaar Fortune (+₹50,000)',
+    description: 'Adds ₹50,000 Cash, +250 Bharat Coins & refills all weapon magazines and ammo reserves.',
+    toggleable: false,
+  },
+  {
+    id: 'chetak',
+    code: 'CHETAK',
+    title: 'Chetak Hyper-Speed',
+    description: 'Toggles 1.65× sprint with infinite stamina & 1.5× top speed and acceleration for all vehicles.',
+    toggleable: true,
+  },
+  {
+    id: 'cleanup',
+    code: 'CLEANUP',
+    title: 'Zero Wanted Immunity',
+    description: 'Toggles immunity: clears all Wanted Stars and prevents police heat from rising.',
+    toggleable: true,
+  },
+  {
+    id: 'garuda',
+    code: 'GARUDA',
+    title: 'Garuda Chopper Drop',
+    description: 'Air-drops a flyable Garuda Utility Chopper ahead and repairs your current vehicle.',
+    toggleable: false,
+  },
+];
 
 export type WeaponId = 'lathi' | 'pistol' | 'ak47' | 'rpg';
 
@@ -721,10 +776,14 @@ export interface HudSnapshot {
   shops: ShopZone[];
   npcBubbles: NpcSpeechBubble[];
   airportCoords: { x: number; z: number };
+  worldMinX: number;
+  worldMinZ: number;
   worldHalfSize: number;
   worldMaxX: number;
   crosshairSpread: number;
   hitMarkerAlpha: number;
   damageFlashAlpha: number;
+  activeCheats: CheatId[];
+  cheatNotice: string | null;
   story: StoryHudState;
 }

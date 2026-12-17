@@ -6,8 +6,7 @@ interface MinimapProps {
   compact?: boolean;
 }
 
-const MAP_WORLD_HALF = 270;
-const MAP_SCALE = 1.18; // pixels per world meter
+const MAP_SCALE = 0.78; // pixels per world meter
 
 export function Minimap({ hud, compact = false }: MinimapProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -16,6 +15,8 @@ export function Minimap({ hud, compact = false }: MinimapProps) {
     cityId: CityId;
     roads: HudSnapshot['roads'];
     buildings: HudSnapshot['buildings'];
+    maxX: number;
+    maxZ: number;
   } | null>(null);
   const fovGradRef = useRef<CanvasGradient | null>(null);
 
@@ -30,32 +31,36 @@ export function Minimap({ hud, compact = false }: MinimapProps) {
     const radius = 71;
     const scale = MAP_SCALE;
 
-    // Build/reuse cached static city canvas (waterfront, roads, buildings)
+    // Build/reuse cached static city canvas (waterfront, roads, buildings across multi-km grid)
     if (
       !staticMapRef.current ||
       staticMapRef.current.cityId !== hud.cityId ||
       staticMapRef.current.roads !== hud.roads ||
       staticMapRef.current.buildings !== hud.buildings
     ) {
-      const offSize = Math.ceil(MAP_WORLD_HALF * 2 * scale);
-      const offHalf = offSize / 2;
+      const minX = hud.worldMinX - 80;
+      const maxX = hud.worldMaxX + 80;
+      const minZ = hud.worldMinZ - 80;
+      const maxZ = 340;
+      const offW = Math.ceil((maxX - minX) * scale);
+      const offH = Math.ceil((maxZ - minZ) * scale);
       const offCanvas = document.createElement('canvas');
-      offCanvas.width = offSize;
-      offCanvas.height = offSize;
+      offCanvas.width = offW;
+      offCanvas.height = offH;
       const octx = offCanvas.getContext('2d');
       if (octx) {
-        const toOffX = (wx: number) => offHalf - wx * scale;
-        const toOffY = (wz: number) => offHalf - wz * scale;
+        const toOffX = (wx: number) => (maxX - wx) * scale;
+        const toOffY = (wz: number) => (maxZ - wz) * scale;
 
         const cityCfg = CITY_CONFIGS[hud.cityId];
 
         // Urban base terrain color per city
         octx.fillStyle = cityCfg.groundMapColor;
-        octx.fillRect(0, 0, offSize, offSize);
+        octx.fillRect(0, 0, offW, offH);
 
         // City waterfront south (z > 118)
         octx.fillStyle = cityCfg.waterMapColor;
-        octx.fillRect(0, 0, offSize, Math.max(0, toOffY(118)));
+        octx.fillRect(0, 0, offW, Math.max(0, toOffY(118)));
 
         // Roads, Docks, Helipads, Plazas, Ponds, Lawns, Airport Apron & Runway
         for (const r of hud.roads) {
@@ -127,6 +132,8 @@ export function Minimap({ hud, compact = false }: MinimapProps) {
         cityId: hud.cityId,
         roads: hud.roads,
         buildings: hud.buildings,
+        maxX,
+        maxZ,
       };
     }
 
@@ -191,9 +198,8 @@ export function Minimap({ hud, compact = false }: MinimapProps) {
     const toLocalY = (wz: number) => -(wz - hud.playerZ) * scale;
 
     if (staticMapRef.current) {
-      const offCanvas = staticMapRef.current.canvas;
-      const offHalf = offCanvas.width / 2;
-      ctx.drawImage(offCanvas, hud.playerX * scale - offHalf, hud.playerZ * scale - offHalf);
+      const { canvas: offCanvas, maxX, maxZ } = staticMapRef.current;
+      ctx.drawImage(offCanvas, (hud.playerX - maxX) * scale, (hud.playerZ - maxZ) * scale);
     }
 
     // 1. Pickups (Green Diamonds)
@@ -597,15 +603,17 @@ export function Minimap({ hud, compact = false }: MinimapProps) {
         width={172}
         height={172}
         className={`${
-          compact ? 'h-[108px] w-[108px]' : 'h-[144px] w-[144px] sm:h-[172px] sm:w-[172px]'
+          compact
+            ? 'h-[80px] w-[80px] min-[400px]:h-[92px] min-[400px]:w-[92px]'
+            : 'h-[144px] w-[144px] sm:h-[172px] sm:w-[172px]'
         } drop-shadow-[0_4px_14px_rgba(0,0,0,0.8)]`}
       />
       <div
-        className={`flex items-center gap-2 rounded bg-[#101215]/92 px-2 py-0.5 border border-white/12 ${
-          compact ? 'max-w-[132px]' : 'ml-1'
+        className={`flex items-center gap-2 rounded bg-[#101215]/92 px-1.5 sm:px-2 py-0.5 border border-white/12 ${
+          compact ? 'max-w-[92px] min-[400px]:max-w-[106px]' : 'ml-1'
         }`}
       >
-        <span className="truncate text-[10px] sm:text-[11px] font-semibold tracking-wider text-[#e2dacb] uppercase">
+        <span className="truncate text-[9px] sm:text-[11px] font-semibold tracking-wider text-[#e2dacb] uppercase">
           {hud.cityName} · {hud.district}
         </span>
         {!compact && (
